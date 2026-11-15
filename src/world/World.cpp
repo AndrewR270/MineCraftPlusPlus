@@ -2,11 +2,50 @@
 #include <cmath>
 #include <vector>
 #include <chrono>
-#include <algorithm> // Required for std::sort
+#include <algorithm>
 
-World::World(unsigned int seed) : m_seed(seed) {}
+World::World(unsigned int seed) : m_seed(seed) {
+    // Launch background worker threads matching hardware concurrency (defaulting to at least 2)
+    unsigned int numThreads = std::max(2u, std::thread::hardware_concurrency() - 1);
+    for (unsigned int i = 0; i < numThreads; ++i) {
+        m_workers.emplace_back([this]() { WorkerLoop(); });
+    }
+}
 
-// Converts world coordinates to local chunk and block indices
+World::~World() {
+    // Signal workers to stop and wake them up from condition variable wait
+    m_isRunning = false;
+    m_cv.notify_all();
+} // std::jthread automatically joins on destruction
+
+// Background worker thread execution function
+void World::WorkerLoop() {
+    while (m_isRunning) {
+        std::pair<int, int> coord;
+        {
+            std::unique_lock<std::mutex> lock(m_genMutex);
+            m_cv.wait(lock, [this]() {
+                return !m_genQueue.empty() || !m_isRunning;
+            });
+
+            if (!m_isRunning && m_genQueue.empty()) {
+                return;
+            }
+
+            coord = m_genQueue.front();
+            m_genQueue.pop();
+        }
+
+        // Heavy procedural generation (Perlin noise, caves, ores) runs off the main thread!
+        auto newChunk = std::make_unique<Chunk>(coord.first, coord.second, m_seed);
+
+        {
+            std::lock_guard<std::mutex> lock(m_completedMutex);
+            m_completedQueue.push(std::move(newChunk));
+        }
+    }
+}
+
 void World::GlobalToLocal(int worldX, int worldY, int worldZ, int& outCx, int& outCz, int& outLocalX, int& outLocalZ) const {
     outCx = (worldX >= 0) ? (worldX / CHUNK_WIDTH) : ((worldX - CHUNK_WIDTH + 1) / CHUNK_WIDTH);
     outCz = (worldZ >= 0) ? (worldZ / CHUNK_DEPTH) : ((worldZ - CHUNK_DEPTH + 1) / CHUNK_DEPTH);
@@ -34,11 +73,9 @@ void World::LoadArea(int centerChunkX, int centerChunkZ, int radius) {
     ProcessQueues(9999.0, 9999.0);
 }
 
-// UpdateStreaming: Handles dynamic chunk loading/unloading based on player position
 void World::UpdateStreaming(int playerChunkX, int playerChunkZ, int loadRadius, int unloadRadius) {
     std::vector<std::pair<int, int>> toUnload;
 
-    // 1. Unload chunks exceeding the wider UNLOAD radius
     for (const auto& [coord, chunk] : m_chunks) {
         int cx = coord.first;
         int cz = coord.second;
@@ -51,7 +88,6 @@ void World::UpdateStreaming(int playerChunkX, int playerChunkZ, int loadRadius, 
         m_chunks.erase(coord);
     }
 
-    // 2. Gather missing chunks within the LOAD radius
     std::vector<std::pair<int, int>> missingChunks;
     for (int x = -loadRadius; x <= loadRadius; x++) {
         for (int z = -loadRadius; z <= loadRadius; z++) {
@@ -60,6 +96,7 @@ void World::UpdateStreaming(int playerChunkX, int playerChunkZ, int loadRadius, 
             std::pair<int, int> coord = {cx, cz};
 
             if (x * x + z * z <= loadRadius * loadRadius) {
+                std::lock_guard<std::mutex> genLock(m_generatingMutex);
                 if (m_chunks.find(coord) == m_chunks.end() && m_generating.find(coord) == m_generating.end()) {
                     missingChunks.push_back(coord);
                 }
@@ -67,52 +104,47 @@ void World::UpdateStreaming(int playerChunkX, int playerChunkZ, int loadRadius, 
         }
     }
 
-    // 3. Sort strictly by radial distance from the player
     std::sort(missingChunks.begin(), missingChunks.end(), [playerChunkX, playerChunkZ](const auto& a, const auto& b) {
         int distA = (a.first - playerChunkX) * (a.first - playerChunkX) + (a.second - playerChunkZ) * (a.second - playerChunkZ);
         int distB = (b.first - playerChunkX) * (b.first - playerChunkX) + (b.second - playerChunkZ) * (b.second - playerChunkZ);
         return distA < distB;
     });
 
-    for (const auto& coord : missingChunks) {
-        m_generating.insert(coord);
-        m_genQueue.push(coord);
+    if (!missingChunks.empty()) {
+        std::lock_guard<std::mutex> genLock(m_generatingMutex);
+        std::lock_guard<std::mutex> queueLock(m_genMutex);
+        for (const auto& coord : missingChunks) {
+            m_generating.insert(coord);
+            m_genQueue.push(coord);
+        }
+        m_cv.notify_all(); // Wake up worker threads
     }
 }
 
-// ProcessQueues: Time-budgeted asynchronous task scheduler
 void World::ProcessQueues(double maxGenTimeMs, double maxMeshTimeMs) {
-    // ========================================================================
-    // ARCHITECTURAL CONCEPT: CHRONO TIME-BUDGETED SCHEDULING
-    // ========================================================================
-    // WHY WE DO IT: Generating 441 chunks in a single frame freezes the game for 1 second.
-    // HOW IT WORKS: We capture a high-resolution timestamp using `std::chrono::high_resolution_clock`.
-    // As we process queue items, we check elapsed milliseconds each iteration. The moment our 
-    // time budget (e.g., 1.5ms) is reached, we `break` out of the loop and yield execution back 
-    // to the render loop, spreading heavy workloads across multiple frames seamlessly.
-    // ========================================================================
-    auto genStart = std::chrono::high_resolution_clock::now();
+    // 1. Drain Completed Chunks from Background Workers (Thread-safe transfer)
+    {
+        std::lock_guard<std::mutex> lock(m_completedMutex);
+        while (!m_completedQueue.empty()) {
+            auto chunk = std::move(m_completedQueue.front());
+            m_completedQueue.pop();
 
-    // 1. Process Chunk Generation Queue
-    while (!m_genQueue.empty()) {
-        auto coord = m_genQueue.front();
+            std::pair<int, int> coord = {chunk->GetChunkX(), chunk->GetChunkZ()};
+            
+            {
+                std::lock_guard<std::mutex> genLock(m_generatingMutex);
+                m_generating.erase(coord);
+            }
 
-        auto now = std::chrono::high_resolution_clock::now();
-        double elapsedGen = std::chrono::duration<double, std::milli>(now - genStart).count();
-        if (elapsedGen >= maxGenTimeMs) {
-            break; 
-        }
-
-        m_genQueue.pop();
-        m_generating.erase(coord);
-
-        if (m_chunks.find(coord) == m_chunks.end()) {
-            m_chunks[coord] = std::make_unique<Chunk>(coord.first, coord.second, m_seed);
-            m_meshQueue.push(coord);
+            // If chunk wasn't unloaded in the meantime, add to loaded map and queue for GPU meshing
+            if (m_chunks.find(coord) == m_chunks.end()) {
+                m_chunks[coord] = std::move(chunk);
+                m_meshQueue.push(coord);
+            }
         }
     }
 
-    // 2. Process Mesh Upload Queue (Drains queue and builds GPU VBOs)
+    // 2. Process Mesh Upload Queue (Main thread VBO buffer orphaning within time budget)
     auto meshStart = std::chrono::high_resolution_clock::now();
     while (!m_meshQueue.empty()) {
         auto coord = m_meshQueue.front();

@@ -4,6 +4,10 @@
 #include <memory>
 #include <queue>
 #include <utility>
+#include <mutex>
+#include <thread>
+#include <condition_variable>
+#include <atomic>
 #include "Chunk.h"
 
 struct ChunkCoordHash {
@@ -21,7 +25,7 @@ using ChunkSet = std::unordered_set<std::pair<int, int>, ChunkCoordHash>;
 class World {
 public:
     World(unsigned int seed);
-    ~World() = default;
+    ~World(); // Destructor handles clean shutdown of background worker threads
 
     void LoadArea(int centerChunkX, int centerChunkZ, int radius);
     void UpdateStreaming(int playerChunkX, int playerChunkZ, int loadRadius, int unloadRadius);
@@ -40,11 +44,24 @@ private:
     unsigned int m_seed;
     ChunkMap m_chunks;
     
+    // Thread-safe Generation Queue & Mutex
     std::queue<std::pair<int, int>> m_genQueue;
-    ChunkSet m_generating;                        // Tracks items currently in m_genQueue
-    
-    std::queue<std::pair<int, int>> m_meshQueue;
-    ChunkSet m_meshing;                           // Optional: Tracks items currently in m_meshQueue
+    std::mutex m_genMutex;
+    ChunkSet m_generating;
+    std::mutex m_generatingMutex;
 
+    // Thread-safe Completed Chunks Queue (Passed from workers to main thread)
+    std::queue<std::unique_ptr<Chunk>> m_completedQueue;
+    std::mutex m_completedMutex;
+    
+    // Mesh Upload Queue (Main thread only)
+    std::queue<std::pair<int, int>> m_meshQueue;
+    
+    // Background Worker Thread Pool
+    std::vector<std::jthread> m_workers;
+    std::atomic<bool> m_isRunning{true};
+    std::condition_variable m_cv;
+
+    void WorkerLoop();
     void GlobalToLocal(int worldX, int worldY, int worldZ, int& outCx, int& outCz, int& outLocalX, int& outLocalZ) const;
 };

@@ -8,9 +8,9 @@
 // ============================================================================
 // WORLD & CAVE GENERATION TUNING PARAMETERS
 // ============================================================================
-static float WORLD_TERRAIN_FREQ = 0.015f;     // Controls width of surface hills
-static float CAVE_FREQ_XZ = 0.015f;           // Controls horizontal scale and winding frequency of caves
-static float CAVE_FREQ_Y = 0.025f;            // Controls vertical scale of caves
+static float WORLD_TERRAIN_FREQ = 0.015f;      // Controls width of surface hills
+static float CAVE_FREQ_XZ = 0.015f;            // Controls horizontal scale and winding frequency of caves
+static float CAVE_FREQ_Y = 0.025f;              // Controls vertical scale of caves
 static float CAVE_DENSITY_THRESHOLD = 0.0025f; // Controls tunnel thickness / radius squared
 // ============================================================================
 
@@ -39,7 +39,7 @@ static int GetSurfaceNoise(int x, int z, unsigned int seed)
 {
     unsigned int n = x * 73856093 + z * 19349663 + seed * 83492791;
     n = (n ^ (n >> 13)) * 1274126177;
-    return static_cast<int>((n >> 16) % 3); 
+    return static_cast<int>((n >> 16) % 3);
 }
 
 // Chunk Constructor: Executes CPU-side procedural generation (Heightmaps, Caves, Ores)
@@ -249,11 +249,13 @@ std::vector<float> Chunk::GenerateMeshData(const World &world) const
     // Pre-reserve memory to eliminate dynamic heap reallocations during push_back
     vertices.reserve(CHUNK_WIDTH * CHUNK_HEIGHT * CHUNK_DEPTH * 6 * 6 * 7 / 5);
 
-    auto isSolid = [](BlockID id) { return id != BlockID::AIR; };
+    auto isSolid = [](BlockID id)
+    { return id != BlockID::AIR; };
 
     auto getNeighborBlock = [&](int lx, int ly, int lz) -> BlockID
     {
-        if (ly < 0 || ly >= CHUNK_HEIGHT) return BlockID::AIR;
+        if (ly < 0 || ly >= CHUNK_HEIGHT)
+            return BlockID::AIR;
         if (lx >= 0 && lx < CHUNK_WIDTH && lz >= 0 && lz < CHUNK_DEPTH)
         {
             return blocks[lx][ly][lz];
