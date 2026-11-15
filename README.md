@@ -6,7 +6,7 @@ A Minecraft Clone in C++. This is a production-grade, high-performance C++ voxel
 
 mkdir -p src/graphics src/world src/physics src/entity src/inventory src/gui assets/shaders assets/textures
 
-## Vendors
+## Vendored Libraries
 
 GLFW: Creates the OS application window, manages the OpenGL context, captures raw hardware input (WASD, mouse offsets), and handles frame swapping.
 
