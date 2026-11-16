@@ -23,7 +23,7 @@ FastNoiseLite (FNL): Provides noise functions for terrain and cave generation.
 ## Architecture & Core Systems
 
 ### 1. Multi-Threaded Asynchronous Producer-Consumer Pipeline
-To completely eliminate frame drops caused by heavy mathematical workloads (multi-octave Perlin noise sampling, cave carving, and ore distribution), procedural chunk generation is decoupled from the main render loop.
+To completely eliminate frame drops caused by heavy mathematical workloads (multi-octave Perlin noise sampling, cave carving, and ore distribution), procedural chunk generation is decoupled from the main render loop. This allows us to use multiple CPU cores.
 
 * **Background Worker Pool:** Spawns a dedicated pool of background threads matching hardware concurrency upon initialization, allowing CPU-bound tasks to execute concurrently across physical and logical cores.
 
