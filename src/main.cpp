@@ -12,6 +12,8 @@
 #include <iostream>
 #include <cstdlib>
 #include <ctime>
+#include <vector>
+#include <algorithm>
 
 const unsigned int SCR_WIDTH = 1280;
 const unsigned int SCR_HEIGHT = 720;
@@ -89,6 +91,8 @@ int main()
     }
 
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     Shader ourShader("shaders/vertex.vs", "shaders/fragment.fs");
 
@@ -105,7 +109,8 @@ int main()
 
     float deltaTime = 0.0f;
     float lastFrame = 0.0f;
-    Camera camera(glm::vec3(8.0f, 85.0f, 25.0f));
+    // Spawn at Y = 105 so the player starts safely above tall mountain peaks
+    Camera camera(glm::vec3(8.0f, 105.0f, 25.0f));
 
     // 1. Calculate initial player chunk coordinates from starting position
     int pChunkX = (camera.Position.x >= 0) ? (static_cast<int>(camera.Position.x) / CHUNK_WIDTH) : ((static_cast<int>(camera.Position.x) - CHUNK_WIDTH + 1) / CHUNK_WIDTH);
@@ -120,9 +125,6 @@ int main()
     float lastTime = static_cast<float>(glfwGetTime());
     int nbFrames = 0;
 
-    double startTime = glfwGetTime();
-    long totalFramesRendered = 0;
-
     glfwSetWindowUserPointer(window, &camera);
     glfwSetCursorPosCallback(window, mouse_callback);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
@@ -133,8 +135,6 @@ int main()
         float currentFrame = static_cast<float>(glfwGetTime());
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
-
-        totalFramesRendered++;
 
         // Sprint mechanic: Scale movement velocity if Left Control is held
         float velocityMultiplier = 2.0f;
@@ -164,7 +164,7 @@ int main()
         int currentChunkX = (camera.Position.x >= 0) ? (static_cast<int>(camera.Position.x) / CHUNK_WIDTH) : ((static_cast<int>(camera.Position.x) - CHUNK_WIDTH + 1) / CHUNK_WIDTH);
         int currentChunkZ = (camera.Position.z >= 0) ? (static_cast<int>(camera.Position.z) / CHUNK_DEPTH) : ((static_cast<int>(camera.Position.z) - CHUNK_DEPTH + 1) / CHUNK_DEPTH);
 
-        // 4. Update streaming with live coordinates and execute time-budgeted queue processing (1.5ms limit)
+        // 4. Update streaming with live coordinates and execute time-budgeted queue processing
         world.UpdateStreaming(currentChunkX, currentChunkZ, 10, 12);
         world.ProcessQueues(1.5, 1.5);
 
@@ -197,22 +197,50 @@ int main()
         ourShader.setMat4("projection", projection);
         ourShader.setMat4("view", view);
 
-        // Render visible chunks within the camera's view frustum
+        // Collect visible chunks once per frame using frustum culling
+        std::vector<std::pair<glm::vec3, const Chunk*>> visibleChunks;
+        visibleChunks.reserve(world.GetLoadedChunks().size());
+
         for (const auto &[coord, chunk] : world.GetLoadedChunks())
         {
             glm::vec3 minBounds(coord.first * CHUNK_WIDTH, 0.0f, coord.second * CHUNK_DEPTH);
             glm::vec3 maxBounds((coord.first + 1) * CHUNK_WIDTH, static_cast<float>(CHUNK_HEIGHT), (coord.second + 1) * CHUNK_DEPTH);
 
-            // Frustum Culling: Skip rendering chunks outside the player's view
-            if (!camFrustum.IsBoxVisible(minBounds, maxBounds))
+            if (camFrustum.IsBoxVisible(minBounds, maxBounds))
             {
-                continue;
+                visibleChunks.push_back({minBounds, chunk.get()});
             }
+        }
 
+        // PASS 1: Render all opaque & alpha-cutout geometry (Terrain, Leaves, Cacti) with depth writing enabled
+        glDisable(GL_BLEND);
+        glDepthMask(GL_TRUE);
+        for (const auto &[minBounds, chunk] : visibleChunks)
+        {
             glm::mat4 model = glm::translate(glm::mat4(1.0f), minBounds);
             ourShader.setMat4("model", model);
-            chunk->Draw();
+            chunk->DrawOpaque();
         }
+
+        // Sort visible chunks back-to-front from camera before drawing translucent water & ice
+        std::sort(visibleChunks.begin(), visibleChunks.end(), [&camera](const auto& a, const auto& b) {
+            glm::vec3 centerA = a.first + glm::vec3(CHUNK_WIDTH * 0.5f, 0.0f, CHUNK_DEPTH * 0.5f);
+            glm::vec3 centerB = b.first + glm::vec3(CHUNK_WIDTH * 0.5f, 0.0f, CHUNK_DEPTH * 0.5f);
+            float distSqA = glm::dot(centerA - camera.Position, centerA - camera.Position);
+            float distSqB = glm::dot(centerB - camera.Position, centerB - camera.Position);
+            return distSqA > distSqB; // Farthest chunks render first
+        });
+
+        // PASS 2: Render all true translucent geometry (Water & Ice) back-to-front with depth writing fully disabled to prevent stacking artifacts
+        glEnable(GL_BLEND);
+        glDepthMask(GL_FALSE);
+        for (const auto &[minBounds, chunk] : visibleChunks)
+        {
+            glm::mat4 model = glm::translate(glm::mat4(1.0f), minBounds);
+            ourShader.setMat4("model", model);
+            chunk->DrawTransparent();
+        }
+        glDepthMask(GL_TRUE);
 
         glfwSwapBuffers(window);
         glfwPollEvents();
