@@ -15,10 +15,11 @@ const int SEA_LEVEL = 62;
 
 enum class Biome : uint8_t {
     PLAINS = 0,
-    DESERT = 1,
-    MOUNTAINS = 2,
-    SNOWY_FOREST = 3,
-    OCEAN = 4
+    FOREST = 1,
+    DESERT = 2,
+    MOUNTAINS = 3,
+    SNOWY_FOREST = 4,
+    OCEAN = 5
 };
 
 class Chunk {

@@ -9,11 +9,24 @@
 // ============================================================================
 // WORLD, BIOME & CAVE GENERATION TUNING PARAMETERS
 // ============================================================================
-static float WORLD_TERRAIN_FREQ = 0.012f;      // Controls width of base hills
-static float BIOME_CLIMATE_FREQ = 0.004f;      // Controls scale of biome regions
+static float WORLD_TERRAIN_FREQ = 0.010f;      // Controls width of base hills
+static float BIOME_CLIMATE_FREQ = 0.0015f;     // Low frequency for large, contiguous biomes & oceans
 static float CAVE_FREQ_XZ = 0.015f;            // Controls horizontal scale of caves
 static float CAVE_FREQ_Y = 0.025f;             // Controls vertical scale of caves
 static float CAVE_DENSITY_THRESHOLD = 0.0025f; // Controls tunnel thickness
+
+// ============================================================================
+// BIOME SPAWN WEIGHTS (Higher weight = larger/more frequent biome regions)
+// ============================================================================
+struct BiomeWeights {
+    float plains       = 1.5f; // Open grassy meadows with sparse trees
+    float forest       = 1.5f; // Rolling forested hills with dense oak trees
+    float desert       = 2.5f; // Warm, dry sand dunes
+    float mountains    = 1.5f; // Extreme Hills: dramatic craggy stone peaks
+    float snowyForest  = 2.5f; // Cold taiga/spruce regions
+    float ocean        = 1.0f; // Deep seas and bays
+};
+static const BiomeWeights BIOME_WEIGHTS;
 // ============================================================================
 
 struct ChunkRNG
@@ -42,21 +55,51 @@ static int GetSurfaceNoise(int x, int z, unsigned int seed)
     return static_cast<int>((n >> 16) % 3);
 }
 
+// Evaluates climate noise against configured BiomeWeights so rare biomes stay small
+// and high-weight biomes dominate the world naturally without breaking height continuity.
 static Biome DetermineBiome(float temp, float humidity, float continentalness)
 {
-    if (continentalness < -0.25f) {
+    // Normalize weights into relative affinity biases
+    float totalWeight = BIOME_WEIGHTS.plains + BIOME_WEIGHTS.forest +
+                        BIOME_WEIGHTS.desert + BIOME_WEIGHTS.mountains +
+                        BIOME_WEIGHTS.snowyForest + BIOME_WEIGHTS.ocean;
+    if (totalWeight <= 0.0f) return Biome::PLAINS;
+
+    // 1. Ocean check: higher ocean weight raises the sea-level continentalness threshold
+    float oceanRatio = BIOME_WEIGHTS.ocean / totalWeight;
+    float oceanThreshold = -0.65f + (oceanRatio * 1.4f);
+    if (continentalness < oceanThreshold) {
         return Biome::OCEAN;
     }
-    if (temp < -0.2f) {
-        return Biome::SNOWY_FOREST;
+
+    // 2. Score each land biome by combining its climate affinity with its spawn weight
+    float plainsScore   = BIOME_WEIGHTS.plains      * std::max(0.0f, (1.0f - std::abs(temp) * 0.5f) * (0.6f - humidity * 0.6f));
+    float forestScore   = BIOME_WEIGHTS.forest      * std::max(0.0f, (1.0f - std::abs(temp) * 0.4f) * (0.55f + humidity * 0.65f));
+    float desertScore   = BIOME_WEIGHTS.desert      * std::max(0.0f, (temp + 0.15f) - humidity * 0.6f);
+    float snowyScore    = BIOME_WEIGHTS.snowyForest * std::max(0.0f, (-temp + 0.10f));
+    float mountainScore = BIOME_WEIGHTS.mountains   * std::max(0.0f, (continentalness - 0.10f) * 1.9f);
+
+    Biome bestBiome = Biome::PLAINS;
+    float bestScore = plainsScore;
+
+    if (forestScore > bestScore) {
+        bestScore = forestScore;
+        bestBiome = Biome::FOREST;
     }
-    if (temp > 0.25f && humidity < 0.0f) {
-        return Biome::DESERT;
+    if (desertScore > bestScore) {
+        bestScore = desertScore;
+        bestBiome = Biome::DESERT;
     }
-    if (continentalness > 0.35f) {
-        return Biome::MOUNTAINS;
+    if (snowyScore > bestScore) {
+        bestScore = snowyScore;
+        bestBiome = Biome::SNOWY_FOREST;
     }
-    return Biome::PLAINS;
+    if (mountainScore > bestScore) {
+        bestScore = mountainScore;
+        bestBiome = Biome::MOUNTAINS;
+    }
+
+    return bestBiome;
 }
 
 Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
@@ -69,8 +112,13 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
 
     FastNoiseLite detailNoise;
     detailNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
-    detailNoise.SetFrequency(0.04f);
+    detailNoise.SetFrequency(0.045f);
     detailNoise.SetSeed(static_cast<int>(seed + 7));
+
+    FastNoiseLite ridgeNoise;
+    ridgeNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
+    ridgeNoise.SetFrequency(0.025f);
+    ridgeNoise.SetSeed(static_cast<int>(seed + 13));
 
     FastNoiseLite tempNoise;
     tempNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
@@ -84,8 +132,14 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
 
     FastNoiseLite continentalNoise;
     continentalNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
-    continentalNoise.SetFrequency(BIOME_CLIMATE_FREQ * 0.8f);
+    continentalNoise.SetFrequency(BIOME_CLIMATE_FREQ * 0.75f);
     continentalNoise.SetSeed(static_cast<int>(seed + 409));
+
+    // Smooth Hermite interpolation helper for continuous foothill-to-mountain transitions
+    auto smoothstep = [](float edge0, float edge1, float x) -> float {
+        float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
+        return t * t * (3.0f - 2.0f * t);
+    };
 
     FastNoiseLite caveNoise1;
     caveNoise1.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
@@ -115,27 +169,34 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
 
             float baseNoise = terrainNoise.GetNoise(worldX, worldZ);
             float fineNoise = detailNoise.GetNoise(worldX, worldZ);
+            float ridge = 1.0f - std::abs(ridgeNoise.GetNoise(worldX, worldZ));
 
-            float height = 64.0f;
-            if (b == Biome::OCEAN || cont < -0.15f) {
-                // Smooth transition into ocean basins
-                height = 54.0f + (cont + 0.25f) * 28.0f + baseNoise * 4.0f;
-            } else if (b == Biome::MOUNTAINS) {
-                // Dramatic peaks with rugged ridges
-                float mountainFactor = std::max(0.0f, (cont - 0.25f) * 2.5f);
-                height = 66.0f + baseNoise * 16.0f + std::abs(fineNoise) * 18.0f * mountainFactor;
-            } else if (b == Biome::DESERT) {
-                // Rolling sand dunes
-                height = 64.0f + baseNoise * 7.0f + fineNoise * 2.0f;
-            } else if (b == Biome::SNOWY_FOREST) {
-                // Gentle forested hills
-                height = 65.0f + baseNoise * 10.0f + fineNoise * 3.0f;
+            // 1. Continuous Continental Elevation (Creates true contiguous Oceans, Coasts, and Inland Basins)
+            float continentalHeight;
+            if (cont < -0.15f) {
+                // Deep ocean basin & continental shelf (Y = 42 to 62)
+                float oceanT = smoothstep(-0.75f, -0.15f, cont);
+                continentalHeight = 42.0f + oceanT * 20.0f;
+            } else if (cont < 0.25f) {
+                // Coastal lowlands & rolling plains/forests (Y = 62 to 72)
+                float landT = smoothstep(-0.15f, 0.25f, cont);
+                continentalHeight = 62.0f + landT * 10.0f;
             } else {
-                // Plains
-                height = 64.0f + baseNoise * 6.0f + fineNoise * 2.0f;
+                // Gradual mountain range uplift (Y = 72 to 108) - NO hard biome-border cliffs!
+                float mtnT = smoothstep(0.25f, 0.75f, cont);
+                float ridgePeak = std::pow(ridge, 1.8f) * 26.0f + (baseNoise + 0.4f) * 14.0f;
+                continentalHeight = 72.0f + mtnT * (14.0f + ridgePeak);
             }
 
-            heightMap[x + 1][z + 1] = std::clamp(static_cast<int>(height), 8, CHUNK_HEIGHT - 16);
+            // 2. Smooth biome-specific surface undulation
+            float hillAmp = 3.5f;
+            if (b == Biome::PLAINS) hillAmp = 2.0f;
+            else if (b == Biome::FOREST) hillAmp = 5.5f;
+            else if (b == Biome::OCEAN) hillAmp = 2.5f;
+
+            float height = continentalHeight + baseNoise * hillAmp + fineNoise * 1.2f;
+
+            heightMap[x + 1][z + 1] = std::clamp(static_cast<int>(height), 8, CHUNK_HEIGHT - 12);
         }
     }
 
@@ -169,8 +230,10 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
                 {
                     if (y <= SEA_LEVEL)
                     {
-                        // Freeze top layer of water in snowy biomes
-                        if (y == SEA_LEVEL && biome == Biome::SNOWY_FOREST)
+                        // In snowy biomes, only freeze shallow water or edges near shore/noise patches so open lakes remain visible
+                        float iceNoise = detailNoise.GetNoise(worldX * 1.5f, worldZ * 1.5f);
+                        bool nearShore = (surfaceHeight >= SEA_LEVEL - 2);
+                        if (y == SEA_LEVEL && biome == Biome::SNOWY_FOREST && (nearShore || iceNoise > 0.25f))
                         {
                             blocks[x][y][z] = BlockID::ICE;
                             isSolidBlock[x][y][z] = true;
@@ -236,28 +299,31 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
                         topBlock = (biome == Biome::DESERT) ? BlockID::SAND : BlockID::GRAVEL;
                         subBlock = BlockID::SAND;
                     }
-                    else if (y <= SEA_LEVEL + 2 && biome != Biome::MOUNTAINS && biome != Biome::SNOWY_FOREST)
-                    {
-                        // Sandy beaches along coastlines
-                        topBlock = BlockID::SAND;
-                        subBlock = BlockID::SAND;
-                    }
                     else if (biome == Biome::DESERT)
                     {
                         topBlock = BlockID::SAND;
                         subBlock = BlockID::SANDSTONE;
                     }
+                    else if (y <= SEA_LEVEL + 2 && biome != Biome::MOUNTAINS && biome != Biome::SNOWY_FOREST &&
+                             (hL <= SEA_LEVEL || hR <= SEA_LEVEL || hD <= SEA_LEVEL || hU <= SEA_LEVEL))
+                    {
+                        // Sandy beaches ONLY where land directly borders water
+                        topBlock = BlockID::SAND;
+                        subBlock = BlockID::SAND;
+                    }
                     else if (biome == Biome::SNOWY_FOREST)
                     {
-                        topBlock = (slope > 2) ? BlockID::STONE : BlockID::SNOWY_GRASS;
-                        subBlock = (slope > 2) ? BlockID::STONE : BlockID::DIRT;
+                        // Only expose bare stone on extreme vertical cliffs (slope > 4), letting snowy grass drape over normal slopes
+                        topBlock = (slope > 4) ? BlockID::STONE : BlockID::SNOWY_GRASS;
+                        subBlock = (slope > 4) ? BlockID::STONE : BlockID::DIRT;
                     }
                     else if (biome == Biome::MOUNTAINS)
                     {
-                        if (y > 92) {
+                        // Terralith / Extreme Hills style: Grassy lower slopes, rocky mid-cliffs, snow-capped peaks
+                        if (y > 92 && slope <= 3) {
                             topBlock = BlockID::SNOW;
                             subBlock = BlockID::STONE;
-                        } else if (y > 78 || slope > 2) {
+                        } else if (y > 82 || slope > 3) {
                             topBlock = BlockID::STONE;
                             subBlock = BlockID::STONE;
                         } else {
@@ -267,9 +333,9 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
                     }
                     else
                     {
-                        // Plains
-                        topBlock = (slope > 2) ? BlockID::STONE : BlockID::GRASS;
-                        subBlock = (slope > 2) ? BlockID::STONE : BlockID::DIRT;
+                        // Plains & Forest: keep grass & dirt on hills unless it's a sheer cliff (slope > 4)
+                        topBlock = (slope > 4) ? BlockID::STONE : BlockID::GRASS;
+                        subBlock = (slope > 4) ? BlockID::STONE : BlockID::DIRT;
                     }
 
                     blocks[x][y][z] = topBlock;
@@ -334,7 +400,7 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
 
     // Pass 4: Surface Vegetation & Trees (Keep 2-block margin inside chunk to stay thread-safe)
     ChunkRNG featureRng(chunkX, chunkZ, 777, seed);
-    int attempts = 14;
+    int attempts = 18;
     for (int i = 0; i < attempts; i++)
     {
         int lx = 2 + featureRng.NextInt(CHUNK_WIDTH - 4);
@@ -398,13 +464,17 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
                 }
             }
         }
-        // Plains & Mountain Oak Trees
-        else if ((biome == Biome::PLAINS || biome == Biome::MOUNTAINS) && ground == BlockID::GRASS)
+        // Plains, Forest & Mountain Oak Trees
+        else if ((biome == Biome::PLAINS || biome == Biome::FOREST || biome == Biome::MOUNTAINS) && ground == BlockID::GRASS)
         {
-            int spawnChance = (biome == Biome::PLAINS) ? 6 : 8;
+            // Forest biomes are densely wooded; Plains have rare lone oak trees; Mountains have scattered ledge trees
+            int spawnChance = 14; // Plains: sparse meadows
+            if (biome == Biome::FOREST) spawnChance = 2; // Forest: dense woodland
+            else if (biome == Biome::MOUNTAINS) spawnChance = 7; // Mountains: scattered trees
+
             if (featureRng.NextInt(spawnChance) == 0)
             {
-                int trunkHeight = 4 + featureRng.NextInt(2);
+                int trunkHeight = (biome == Biome::FOREST) ? (4 + featureRng.NextInt(3)) : (4 + featureRng.NextInt(2));
                 for (int ly = surfaceY + trunkHeight - 2; ly <= surfaceY + trunkHeight + 1; ly++)
                 {
                     int radius = (ly >= surfaceY + trunkHeight) ? 1 : 2;
