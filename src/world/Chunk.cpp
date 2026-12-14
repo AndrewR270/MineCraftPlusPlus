@@ -10,7 +10,7 @@
 // WORLD, BIOME & CAVE GENERATION TUNING PARAMETERS
 // ============================================================================
 static float WORLD_TERRAIN_FREQ = 0.05f;      // Controls width of base hills
-static float BIOME_CLIMATE_FREQ = 0.005f;     // Low frequency for large, contiguous biomes & oceans
+static float BIOME_CLIMATE_FREQ = 0.0045f;     // Low frequency for large, contiguous biomes & oceans
 static float CAVE_FREQ_XZ = 0.015f;            // Controls horizontal scale of caves
 static float CAVE_FREQ_Y = 0.025f;             // Controls vertical scale of caves
 static float CAVE_DENSITY_THRESHOLD = 0.0025f; // Controls tunnel thickness
@@ -23,7 +23,7 @@ struct BiomeWeights {
     float plains       = 2.0f; // Open grassy meadows with sparse trees
     float forest       = 1.5f; // Rolling forested hills with dense oak trees
     float desert       = 2.5f; // Warm, dry sand dunes
-    float mountains    = 5.5f; // Extreme Hills: dramatic craggy stone peaks
+    float mountains    = 5.0f; // Extreme Hills: dramatic craggy stone peaks
     float snowyForest  = 2.5f; // Cold taiga/spruce regions
     float ocean        = 1.0f; // Deep seas and bays
 };
@@ -132,9 +132,9 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
     humidityNoise.SetSeed(static_cast<int>(seed + 307));
 
     FastNoiseLite continentalNoise;
-    continentalNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
-    continentalNoise.SetFrequency(BIOME_CLIMATE_FREQ * 0.75f);
-    continentalNoise.SetSeed(static_cast<int>(seed + 409));
+   continentalNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
+   continentalNoise.SetFrequency(0.0014f);
+   continentalNoise.SetSeed(static_cast<int>(seed + 409));
 
     // Smooth Hermite interpolation helper for continuous foothill-to-mountain transitions
     auto smoothstep = [](float edge0, float edge1, float x) -> float {
