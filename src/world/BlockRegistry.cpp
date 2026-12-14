@@ -111,15 +111,15 @@ BlockRegistry::BlockRegistry() {
         getTileUV(4, 7)
     };
 
-    // 19. Oak Leaves (col 4, row 3)
-    UVCoord oakLeavesUV = getTileUV(4, 3);
+    // 19. Oak Leaves (col 5, row 3 = Fast/Opaque leaves; col 4, row 3 = Fancy/Transparent leaves)
+    UVCoord oakLeavesUV = getTileUV(5, 3);
     blocks[BlockID::OAK_LEAVES] = {
         BlockID::OAK_LEAVES, "Oak Leaves", true, true, false,
         oakLeavesUV, oakLeavesUV, oakLeavesUV
     };
 
-    // 20. Spruce Leaves (col 4, row 8)
-    UVCoord spruceLeavesUV = getTileUV(4, 8);
+    // 20. Spruce Leaves (col 5, row 8 = Fast/Opaque leaves; col 4, row 8 = Fancy/Transparent leaves)
+    UVCoord spruceLeavesUV = getTileUV(5, 8);
     blocks[BlockID::SPRUCE_LEAVES] = {
         BlockID::SPRUCE_LEAVES, "Spruce Leaves", true, true, false,
         spruceLeavesUV, spruceLeavesUV, spruceLeavesUV

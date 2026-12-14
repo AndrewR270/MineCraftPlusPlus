@@ -14,6 +14,7 @@ static float BIOME_CLIMATE_FREQ = 0.0015f;     // Low frequency for large, conti
 static float CAVE_FREQ_XZ = 0.015f;            // Controls horizontal scale of caves
 static float CAVE_FREQ_Y = 0.025f;             // Controls vertical scale of caves
 static float CAVE_DENSITY_THRESHOLD = 0.0025f; // Controls tunnel thickness
+static int TREE_SPAWN_ATTEMPTS = 10;
 
 // ============================================================================
 // BIOME SPAWN WEIGHTS (Higher weight = larger/more frequent biome regions)
@@ -400,8 +401,7 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
 
     // Pass 4: Surface Vegetation & Trees (Keep 2-block margin inside chunk to stay thread-safe)
     ChunkRNG featureRng(chunkX, chunkZ, 777, seed);
-    int attempts = 18;
-    for (int i = 0; i < attempts; i++)
+    for (int i = 0; i < TREE_SPAWN_ATTEMPTS; i++)
     {
         int lx = 2 + featureRng.NextInt(CHUNK_WIDTH - 4);
         int lz = 2 + featureRng.NextInt(CHUNK_DEPTH - 4);
@@ -573,10 +573,18 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
         return id == BlockID::OAK_LEAVES || id == BlockID::SPRUCE_LEAVES || id == BlockID::CACTUS;
     };
 
+    auto isLeaf = [](BlockID id) -> bool {
+        return id == BlockID::OAK_LEAVES || id == BlockID::SPRUCE_LEAVES;
+    };
+
     // Transparency & Cutout-aware face culling:
     auto shouldRenderFace = [&](BlockID currentId, const BlockData& currentData, BlockID neighborId) -> bool
     {
         if (neighborId == BlockID::AIR) return true;
+
+        // Cull interior faces between touching leaf blocks to save ~70% of tree quads
+        if (isLeaf(currentId) && isLeaf(neighborId)) return false;
+
         const BlockData& neighborData = registry.GetBlock(neighborId);
 
         if (!currentData.isTransparent)
@@ -585,9 +593,7 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
         }
         else
         {
-            // Cull internal faces between identical transparent blocks (e.g., water-to-water and ice-to-ice across chunk boundaries)
             if (neighborId == currentId) return false;
-            // Also cull water against ice and vice versa to eliminate internal lake seams
             if ((currentId == BlockID::WATER && neighborId == BlockID::ICE) || 
                 (currentId == BlockID::ICE && neighborId == BlockID::WATER)) return false;
 
@@ -672,16 +678,16 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
                     vertices.insert(vertices.end(), std::begin(faceVerts), std::end(faceVerts));
                 }
 
-                // 4. Bottom Face (-Y)
+                // 4. Bottom Face (-Y) - Counter-clockwise when viewed from below
                 if (shouldRenderFace(currentId, data, getNeighborBlock(x, y - 1, z)))
                 {
                     float faceVerts[] = {
-                        x + 0.5f, y - 0.5f, z + 0.5f, 0.4f, b.uMax, b.vMax, sideTintFlag,
+                        x - 0.5f, y - 0.5f, z - 0.5f, 0.4f, b.uMin, b.vMin, sideTintFlag,
                         x + 0.5f, y - 0.5f, z - 0.5f, 0.4f, b.uMax, b.vMin, sideTintFlag,
-                        x - 0.5f, y - 0.5f, z - 0.5f, 0.4f, b.uMin, b.vMin, sideTintFlag,
-                        x - 0.5f, y - 0.5f, z - 0.5f, 0.4f, b.uMin, b.vMin, sideTintFlag,
+                        x + 0.5f, y - 0.5f, z + 0.5f, 0.4f, b.uMax, b.vMax, sideTintFlag,
+                        x + 0.5f, y - 0.5f, z + 0.5f, 0.4f, b.uMax, b.vMax, sideTintFlag,
                         x - 0.5f, y - 0.5f, z + 0.5f, 0.4f, b.uMin, b.vMax, sideTintFlag,
-                        x + 0.5f, y - 0.5f, z + 0.5f, 0.4f, b.uMax, b.vMax, sideTintFlag};
+                        x - 0.5f, y - 0.5f, z - 0.5f, 0.4f, b.uMin, b.vMin, sideTintFlag};
                     vertices.insert(vertices.end(), std::begin(faceVerts), std::end(faceVerts));
                 }
 

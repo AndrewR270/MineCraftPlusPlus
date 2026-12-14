@@ -91,6 +91,8 @@ int main()
     }
 
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
@@ -165,7 +167,7 @@ int main()
         int currentChunkZ = (camera.Position.z >= 0) ? (static_cast<int>(camera.Position.z) / CHUNK_DEPTH) : ((static_cast<int>(camera.Position.z) - CHUNK_DEPTH + 1) / CHUNK_DEPTH);
 
         // 4. Update streaming with live coordinates and execute time-budgeted queue processing
-        world.UpdateStreaming(currentChunkX, currentChunkZ, 10, 12);
+        world.UpdateStreaming(currentChunkX, currentChunkZ, 8, 12);
         world.ProcessQueues(1.5, 1.5);
 
         // Update live window title FPS counter every 1 second
