@@ -9,8 +9,8 @@
 // ============================================================================
 // WORLD, BIOME & CAVE GENERATION TUNING PARAMETERS
 // ============================================================================
-static float WORLD_TERRAIN_FREQ = 0.010f;      // Controls width of base hills
-static float BIOME_CLIMATE_FREQ = 0.0015f;     // Low frequency for large, contiguous biomes & oceans
+static float WORLD_TERRAIN_FREQ = 0.05f;      // Controls width of base hills
+static float BIOME_CLIMATE_FREQ = 0.005f;     // Low frequency for large, contiguous biomes & oceans
 static float CAVE_FREQ_XZ = 0.015f;            // Controls horizontal scale of caves
 static float CAVE_FREQ_Y = 0.025f;             // Controls vertical scale of caves
 static float CAVE_DENSITY_THRESHOLD = 0.0025f; // Controls tunnel thickness
@@ -23,8 +23,8 @@ struct BiomeWeights {
     float plains       = 1.5f; // Open grassy meadows with sparse trees
     float forest       = 1.5f; // Rolling forested hills with dense oak trees
     float desert       = 2.5f; // Warm, dry sand dunes
-    float mountains    = 1.5f; // Extreme Hills: dramatic craggy stone peaks
-    float snowyForest  = 2.5f; // Cold taiga/spruce regions
+    float mountains    = 5.0f; // Extreme Hills: dramatic craggy stone peaks
+    float snowyForest  = 2.0f; // Cold taiga/spruce regions
     float ocean        = 1.0f; // Deep seas and bays
 };
 static const BiomeWeights BIOME_WEIGHTS;
