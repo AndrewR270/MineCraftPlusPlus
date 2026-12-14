@@ -452,15 +452,28 @@ int main()
             ui.DrawTiledTexture(0.0f, 0.0f, static_cast<float>(g_screenWidth), static_cast<float>(g_screenHeight),
                                 64.0f, ui.GetMenuBackgroundTexture(), glm::vec4(0.65f, 0.65f, 0.65f, 1.0f));
 
-            std::string title = "MINECRAFT++";
-            float titleScale = 6.0f;
-            float titleW = ui.MeasureTextWidth(title, titleScale);
-            ui.DrawText(title, (g_screenWidth - titleW) * 0.5f + 4.0f, g_screenHeight * 0.22f + 4.0f, titleScale, glm::vec4(0.0f, 0.0f, 0.0f, 0.85f));
-            ui.DrawText(title, (g_screenWidth - titleW) * 0.5f, g_screenHeight * 0.22f, titleScale, glm::vec4(0.95f, 0.95f, 0.95f, 1.0f));
+            if (ui.GetLogoTexture() != 0 && ui.GetLogoWidth() > 0 && ui.GetLogoHeight() > 0)
+            {
+                float maxLogoW = std::min(680.0f, g_screenWidth * 0.72f);
+                float aspect = static_cast<float>(ui.GetLogoHeight()) / static_cast<float>(ui.GetLogoWidth());
+                float logoW = maxLogoW;
+                float logoH = logoW * aspect;
+                float logoX = (g_screenWidth - logoW) * 0.5f;
+                float logoY = g_screenHeight * 0.16f;
+                ui.DrawTextureCropped(logoX, logoY, logoW, logoH, ui.GetLogoTexture(), 0.0f, 0.0f, 1.0f, 1.0f, glm::vec4(1.0f));
+            }
+            else
+            {
+                std::string title = "MINECRAFT++";
+                float titleScale = 6.0f;
+                float titleW = ui.MeasureTextWidth(title, titleScale);
+                ui.DrawText(title, (g_screenWidth - titleW) * 0.5f + 4.0f, g_screenHeight * 0.22f + 4.0f, titleScale, glm::vec4(0.0f, 0.0f, 0.0f, 0.85f));
+                ui.DrawText(title, (g_screenWidth - titleW) * 0.5f, g_screenHeight * 0.22f, titleScale, glm::vec4(0.95f, 0.95f, 0.95f, 1.0f));
+            }
 
             std::string sub = "SELECT GAMEMODE";
             float subW = ui.MeasureTextWidth(sub, 2.5f);
-            ui.DrawText(sub, (g_screenWidth - subW) * 0.5f, g_screenHeight * 0.34f, 2.5f, glm::vec4(0.75f, 0.80f, 0.90f, 1.0f));
+            ui.DrawText(sub, (g_screenWidth - subW) * 0.5f, g_screenHeight * 0.36f, 2.5f, glm::vec4(0.75f, 0.80f, 0.90f, 1.0f));
 
             float btnW = 360.0f;
             float btnH = 40.0f;
@@ -471,8 +484,8 @@ int main()
             bool hoverSurv = UIRenderer::IsPointInRect(mouseX, mouseY, btnX, survY, btnW, btnH);
             bool hoverCrea = UIRenderer::IsPointInRect(mouseX, mouseY, btnX, creaY, btnW, btnH);
 
-            ui.DrawButton("PLAY SURVIVAL", btnX, survY, btnW, btnH, hoverSurv, 2.5f);
-            ui.DrawButton("PLAY CREATIVE", btnX, creaY, btnW, btnH, hoverCrea, 2.5f);
+            ui.DrawButton("Survival", btnX, survY, btnW, btnH, hoverSurv, 2.5f);
+            ui.DrawButton("Creative", btnX, creaY, btnW, btnH, hoverCrea, 2.5f);
 
             if (appCtx.leftClickPressed)
             {
@@ -504,9 +517,7 @@ int main()
             ui.DrawRect(cx - 10.0f, cy - 1.5f, 20.0f, 3.0f, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
             ui.DrawRect(cx - 1.5f, cy - 10.0f, 3.0f, 20.0f, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
 
-            // Top-left Mode & Active Block HUD
-            std::string modeBadge = (appCtx.mode == GameMode::CREATIVE) ? "MODE: CREATIVE (E: BLOCKS)" : "MODE: SURVIVAL (E: BAG)";
-            ui.DrawText(modeBadge, 16.0f, 16.0f, 2.2f, glm::vec4(1.0f, 1.0f, 1.0f, 0.9f));
+            // Active Block HUD
 
             BlockID activeId = appCtx.inventory.GetActiveBlockID();
             if (activeId != BlockID::AIR)
@@ -543,8 +554,8 @@ int main()
                 float vMin = 1.0f - (guiH / 256.0f);
                 ui.DrawTextureCropped(panelX, panelY, panelW, panelH, ui.GetInventoryTexture(), 0.0f, vMin, uMax, 1.0f, glm::vec4(1.0f));
 
-                std::string header = "SURVIVAL INVENTORY";
-                ui.DrawText(header, panelX + (7.0f / guiW) * panelW, panelY + (6.0f / guiH) * panelH, 1.5f, glm::vec4(0.25f, 0.25f, 0.25f, 1.0f));
+                std::string header = "Crafting";
+                ui.DrawText(header, panelX + (95.0f / guiW) * panelW, panelY + (6.0f / guiH) * panelH, 2.8f, glm::vec4(0.25f, 0.25f, 0.25f, 1.0f));
 
                 // In 176x166 space, the 3x9 backpack starts at (7, 83) with 18x18 cells (16x16 icon inside)
                 const float cellSizeTex = 18.0f;

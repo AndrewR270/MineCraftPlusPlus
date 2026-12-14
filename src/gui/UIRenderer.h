@@ -24,26 +24,29 @@ public:
     void DrawTexturedRect(float x, float y, float w, float h, const UVCoord &uv, const Texture &atlas, const glm::vec4 &tint = glm::vec4(1.0f));
 
     // Draws a block icon from the terrain atlas with proper grass/leaf tinting
-    void DrawBlockIcon(float x, float y, float size, BlockID id, const Texture& atlas);
+    void DrawBlockIcon(float x, float y, float size, BlockID id, const Texture &atlas);
 
     // Draws a repeating/tiled GUI texture across a screen rectangle
-    void DrawTiledTexture(float x, float y, float w, float h, float tileSize, unsigned int texID, const glm::vec4& tint = glm::vec4(1.0f));
+    void DrawTiledTexture(float x, float y, float w, float h, float tileSize, unsigned int texID, const glm::vec4 &tint = glm::vec4(1.0f));
 
     // Draws a GUI texture cropped to explicit UV bounds (0..1)
-    void DrawTextureCropped(float x, float y, float w, float h, unsigned int texID, float uMin, float vMin, float uMax, float vMax, const glm::vec4& tint = glm::vec4(1.0f));
+    void DrawTextureCropped(float x, float y, float w, float h, unsigned int texID, float uMin, float vMin, float uMax, float vMax, const glm::vec4 &tint = glm::vec4(1.0f));
 
     // Draws a Minecraft-styled button using Button.png / Button_highlighted.png and centered text with shadow
-    void DrawButton(const std::string& label, float x, float y, float w, float h, bool hovered, float textScale = 3.0f);
+    void DrawButton(const std::string &label, float x, float y, float w, float h, bool hovered, float textScale = 3.0f);
 
     // Accessors for loaded GUI textures in assets/gui/
     unsigned int GetMenuBackgroundTexture() const { return m_menuBgTex; }
     unsigned int GetHotbarTexture() const { return m_hotbarTex; }
     unsigned int GetHotbarSelectionTexture() const { return m_hotbarSelectionTex; }
     unsigned int GetInventoryTexture() const { return m_inventoryTex; }
+    unsigned int GetLogoTexture() const { return m_logoTex; }
+    int GetLogoWidth() const { return m_logoWidth; }
+    int GetLogoHeight() const { return m_logoHeight; }
 
     // Built-in crisp 5x7 pixel bitmap font renderer
-    void DrawText(const std::string& text, float x, float y, float scale, const glm::vec4& color);
-    float MeasureTextWidth(const std::string& text, float scale) const;
+    void DrawText(const std::string &text, float x, float y, float scale, const glm::vec4 &color);
+    float MeasureTextWidth(const std::string &text, float scale) const;
 
     // Helper for UI button hit-testing
     static bool IsPointInRect(double px, double py, float x, float y, float w, float h);
@@ -62,9 +65,12 @@ private:
     unsigned int m_hotbarTex = 0;
     unsigned int m_hotbarSelectionTex = 0;
     unsigned int m_inventoryTex = 0;
+    unsigned int m_logoTex = 0;
+    int m_logoWidth = 0;
+    int m_logoHeight = 0;
 
-    static unsigned int LoadGUITexture(const char* path);
-    void DrawTextureID(float x, float y, float w, float h, unsigned int texID, float uMin, float vMin, float uMax, float vMax, const glm::vec4& tint);
+    static unsigned int LoadGUITexture(const char *path, int *outWidth = nullptr, int *outHeight = nullptr);
+    void DrawTextureID(float x, float y, float w, float h, unsigned int texID, float uMin, float vMin, float uMax, float vMax, const glm::vec4 &tint);
     void SubmitQuad(float x, float y, float w, float h, float uMin, float vMin, float uMax, float vMax);
 };
 

@@ -5,7 +5,7 @@
 #include <cmath>
 #include <iostream>
 
-unsigned int UIRenderer::LoadGUITexture(const char *path)
+unsigned int UIRenderer::LoadGUITexture(const char *path, int *outWidth, int *outHeight)
 {
     int width = 0, height = 0, nrChannels = 0;
     stbi_set_flip_vertically_on_load(true);
@@ -19,6 +19,11 @@ unsigned int UIRenderer::LoadGUITexture(const char *path)
             stbi_image_free(data);
         return 0;
     }
+
+    if (outWidth)
+        *outWidth = width;
+    if (outHeight)
+        *outHeight = height;
 
     unsigned int textureID = 0;
     glGenTextures(1, &textureID);
@@ -64,6 +69,7 @@ UIRenderer::UIRenderer(const char *vsPath, const char *fsPath)
     m_hotbarTex = LoadGUITexture("assets/gui/Hotbar.png");
     m_hotbarSelectionTex = LoadGUITexture("assets/gui/Hotbar_selection.png");
     m_inventoryTex = LoadGUITexture("assets/gui/Inventory.png");
+    m_logoTex = LoadGUITexture("assets/gui/MCPPLogo.png", &m_logoWidth, &m_logoHeight);
 }
 
 UIRenderer::~UIRenderer()
@@ -80,6 +86,8 @@ UIRenderer::~UIRenderer()
         glDeleteTextures(1, &m_hotbarSelectionTex);
     if (m_inventoryTex)
         glDeleteTextures(1, &m_inventoryTex);
+    if (m_logoTex)
+        glDeleteTextures(1, &m_logoTex);
 
     if (m_vbo)
         glDeleteBuffers(1, &m_vbo);
@@ -260,11 +268,12 @@ bool UIRenderer::IsPointInRect(double px, double py, float x, float y, float w, 
     return (px >= x && px <= x + w && py >= y && py <= y + h);
 }
 
-// Compact 5x7 bitmap glyphs for uppercase letters, digits, and basic punctuation
+// Compact 5x7 bitmap glyphs for uppercase, lowercase, digits, and basic punctuation
 static const uint8_t *GetGlyph5x7(char c)
 {
-    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     static const uint8_t SPACE[7] = {0, 0, 0, 0, 0, 0, 0};
+
+    // Uppercase A-Z
     static const uint8_t A[7] = {0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11};
     static const uint8_t B[7] = {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E};
     static const uint8_t C[7] = {0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E};
@@ -292,6 +301,35 @@ static const uint8_t *GetGlyph5x7(char c)
     static const uint8_t Y[7] = {0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04};
     static const uint8_t Z[7] = {0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F};
 
+    // Lowercase a-z (aligned to 5x7 baseline with descenders on g, j, p, q, y)
+    static const uint8_t a[7] = {0x00, 0x00, 0x0E, 0x01, 0x0F, 0x11, 0x0F};
+    static const uint8_t b[7] = {0x10, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x1E};
+    static const uint8_t c_lo[7] = {0x00, 0x00, 0x0E, 0x11, 0x10, 0x11, 0x0E};
+    static const uint8_t d[7] = {0x01, 0x01, 0x0F, 0x11, 0x11, 0x11, 0x0F};
+    static const uint8_t e[7] = {0x00, 0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E};
+    static const uint8_t f[7] = {0x06, 0x09, 0x08, 0x1E, 0x08, 0x08, 0x08};
+    static const uint8_t g[7] = {0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x0E};
+    static const uint8_t h[7] = {0x10, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x11};
+    static const uint8_t i[7] = {0x04, 0x00, 0x0C, 0x04, 0x04, 0x04, 0x0E};
+    static const uint8_t j[7] = {0x02, 0x00, 0x06, 0x02, 0x02, 0x12, 0x0C};
+    static const uint8_t k[7] = {0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12};
+    static const uint8_t l[7] = {0x0C, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E};
+    static const uint8_t m[7] = {0x00, 0x00, 0x1A, 0x15, 0x15, 0x11, 0x11};
+    static const uint8_t n[7] = {0x00, 0x00, 0x1E, 0x11, 0x11, 0x11, 0x11};
+    static const uint8_t o[7] = {0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E};
+    static const uint8_t p[7] = {0x00, 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10};
+    static const uint8_t q[7] = {0x00, 0x0F, 0x11, 0x11, 0x0F, 0x01, 0x01};
+    static const uint8_t r[7] = {0x00, 0x00, 0x16, 0x19, 0x10, 0x10, 0x10};
+    static const uint8_t s[7] = {0x00, 0x00, 0x0F, 0x10, 0x0E, 0x01, 0x1E};
+    static const uint8_t t[7] = {0x08, 0x08, 0x1E, 0x08, 0x08, 0x09, 0x06};
+    static const uint8_t u[7] = {0x00, 0x00, 0x11, 0x11, 0x11, 0x13, 0x0D};
+    static const uint8_t v[7] = {0x00, 0x00, 0x11, 0x11, 0x11, 0x0A, 0x04};
+    static const uint8_t w[7] = {0x00, 0x00, 0x11, 0x11, 0x15, 0x15, 0x0A};
+    static const uint8_t x[7] = {0x00, 0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11};
+    static const uint8_t y[7] = {0x00, 0x11, 0x11, 0x11, 0x0F, 0x01, 0x0E};
+    static const uint8_t z[7] = {0x00, 0x00, 0x1F, 0x02, 0x04, 0x08, 0x1F};
+
+    // Digits 0-9
     static const uint8_t D0[7] = {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E};
     static const uint8_t D1[7] = {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E};
     static const uint8_t D2[7] = {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F};
@@ -303,9 +341,14 @@ static const uint8_t *GetGlyph5x7(char c)
     static const uint8_t D8[7] = {0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E};
     static const uint8_t D9[7] = {0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C};
 
+    // Punctuation
     static const uint8_t PLUS[7] = {0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00};
     static const uint8_t MINUS[7] = {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00};
     static const uint8_t COLON[7] = {0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00};
+    static const uint8_t PERIOD[7] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C};
+    static const uint8_t COMMA[7] = {0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08};
+    static const uint8_t EXCLAM[7] = {0x04, 0x04, 0x04, 0x04, 0x04, 0x00, 0x04};
+    static const uint8_t QUEST[7] = {0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04};
     static const uint8_t SLASH[7] = {0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10};
     static const uint8_t LPAR[7] = {0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02};
     static const uint8_t RPAR[7] = {0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08};
@@ -364,6 +407,60 @@ static const uint8_t *GetGlyph5x7(char c)
         return Y;
     case 'Z':
         return Z;
+
+    case 'a':
+        return a;
+    case 'b':
+        return b;
+    case 'c':
+        return c_lo;
+    case 'd':
+        return d;
+    case 'e':
+        return e;
+    case 'f':
+        return f;
+    case 'g':
+        return g;
+    case 'h':
+        return h;
+    case 'i':
+        return i;
+    case 'j':
+        return j;
+    case 'k':
+        return k;
+    case 'l':
+        return l;
+    case 'm':
+        return m;
+    case 'n':
+        return n;
+    case 'o':
+        return o;
+    case 'p':
+        return p;
+    case 'q':
+        return q;
+    case 'r':
+        return r;
+    case 's':
+        return s;
+    case 't':
+        return t;
+    case 'u':
+        return u;
+    case 'v':
+        return v;
+    case 'w':
+        return w;
+    case 'x':
+        return x;
+    case 'y':
+        return y;
+    case 'z':
+        return z;
+
     case '0':
         return D0;
     case '1':
@@ -384,12 +481,21 @@ static const uint8_t *GetGlyph5x7(char c)
         return D8;
     case '9':
         return D9;
+
     case '+':
         return PLUS;
     case '-':
         return MINUS;
     case ':':
         return COLON;
+    case '.':
+        return PERIOD;
+    case ',':
+        return COMMA;
+    case '!':
+        return EXCLAM;
+    case '?':
+        return QUEST;
     case '/':
         return SLASH;
     case '(':
