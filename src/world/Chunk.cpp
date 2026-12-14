@@ -20,11 +20,11 @@ static int TREE_SPAWN_ATTEMPTS = 10;
 // BIOME SPAWN WEIGHTS (Higher weight = larger/more frequent biome regions)
 // ============================================================================
 struct BiomeWeights {
-    float plains       = 1.5f; // Open grassy meadows with sparse trees
+    float plains       = 2.0f; // Open grassy meadows with sparse trees
     float forest       = 1.5f; // Rolling forested hills with dense oak trees
     float desert       = 2.5f; // Warm, dry sand dunes
-    float mountains    = 5.0f; // Extreme Hills: dramatic craggy stone peaks
-    float snowyForest  = 2.0f; // Cold taiga/spruce regions
+    float mountains    = 5.5f; // Extreme Hills: dramatic craggy stone peaks
+    float snowyForest  = 2.5f; // Cold taiga/spruce regions
     float ocean        = 1.0f; // Deep seas and bays
 };
 static const BiomeWeights BIOME_WEIGHTS;
