@@ -61,6 +61,11 @@ Even with multithreading, GPU mesh uploads (`BuildMesh`) occur on the main OpenG
 
 * **Buffer Orphaning (`GL_DYNAMIC_DRAW`):** To eliminate CPU-GPU pipeline stalls during dynamic updates, `glBufferData` is called with `nullptr` prior to `glBufferSubData`. This instructs the OpenGL driver to orphan the old memory buffer asynchronously while the GPU finishes reading it, avoiding CPU synchronization bubbles.
 
+* `vertex.vs`: 3D world vertex shader; transforms chunk vertices by `model`, `view`, and `projection` matrices and passes shading, UV, and grass/leaf tint flags.
+
+* `fragment.fs`: 3D world fragment shader; samples the terrain atlas, applies biome green tinting to grass tops and leaves, and handles leaf/cutout shading.
+
+
 ### 5. Procedural World Generation
 
 * **Multi-Octave Perlin Noise:** Powered by *FastNoiseLite* to generate smooth surface topography and rolling hills.
@@ -68,3 +73,13 @@ Even with multithreading, GPU mesh uploads (`BuildMesh`) occur on the main OpenG
 * **Winding Cave Networks:** Dual 3D Perlin noise samplers (`CAVE_FREQ_XZ`, `CAVE_FREQ_Y`) evaluated against density thresholds carve organic, tubular cave systems.
 
 * **Deterministic Ore Vein Placement:** Custom pseudorandom number generators (`ChunkRNG`) with chunk-specific seeds ensure reproducible, organically embedded ore veins (Coal, Iron, Gold, Lapis, Redstone, Diamond) strictly within solid stone strata.
+
+### 6. GUI
+
+* `UIRenderer.h` / `UIRenderer.cpp`: Low-level 2D renderer; loads GUI PNGs from `assets/gui/` (menu background, buttons, hotbar, selection frame, inventory panel, logo, and 6 heart sprites), draws rects/textures/3-slice buttons/isometric block icons, and provides the built-in 5×7 bitmap font.
+
+* `UIManager.h` / `UIManager.cpp`: High-level UI controller; computes resolution-independent UI scaling, handles click hit-testing and inventory/hotbar item swapping, and draws the Start Menu, Playing HUD, Survival Health Bar, Hotbar, and Inventory Screen.
+
+* `ui.vs`: 2D UI vertex shader; transforms screen-space quads using an orthographic projection matrix.
+
+* `ui.fs`: 2D UI fragment shader; renders either solid-colored quads or textured GUI sprites with alpha discard.
