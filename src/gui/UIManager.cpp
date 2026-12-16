@@ -57,10 +57,12 @@ void UIManager::Render(int screenWidth, int screenHeight,
     const float uiScale = ComputeUIScale(screenWidth, screenHeight);
     const float slotSize = 48.0f * uiScale;
     const float slotPad = 6.0f * uiScale;
-    const float hotbarWidth = 9.0f * slotSize + 10.0f * slotPad;
+    // Match Hotbar.png's exact 182x22 aspect ratio (1px border + 9 * 20px slots + 1px border)
+    const float hotbarUnit = slotSize / 20.0f;
+    const float hotbarWidth = 182.0f * hotbarUnit;
+    const float hotbarBarH = 22.0f * hotbarUnit;
     const float hotbarX = (screenWidth - hotbarWidth) * 0.5f;
-    const float hotbarY = screenHeight - slotSize - (20.0f * uiScale);
-    const float hotbarBarH = slotSize + 2.0f * slotPad;
+    const float hotbarY = screenHeight - hotbarBarH - (16.0f * uiScale);
 
     if (state == GameState::START_MENU)
     {
@@ -87,7 +89,7 @@ void UIManager::Render(int screenWidth, int screenHeight,
 }
 
 void UIManager::DrawHotbar(float uiScale,
-                           float slotSize, float slotPad,
+                           float slotSize, float /*slotPad*/,
                            float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
                            GameMode mode, PlayerInventory &inventory,
                            const Texture &terrainAtlas, bool allowSlotClick)
@@ -102,39 +104,36 @@ void UIManager::DrawHotbar(float uiScale,
         m_renderer.DrawRect(hotbarX, hotbarY, hotbarWidth, hotbarBarH, glm::vec4(0.10f, 0.10f, 0.12f, 0.85f));
     }
 
-    const float innerStartX = hotbarX + slotPad;
-    const float innerWidth = hotbarWidth - 2.0f * slotPad;
-    const float cellPitch = innerWidth / 9.0f;
+    // Exact 182x22 hotbar metrics: 1px outer border, nine 20x20 slots, 16x16 inner item icons, 24x24 selection frame
+    const float unit = hotbarWidth / 182.0f;
     const float countTextScale = 2.0f * uiScale;
-    const float selOutset = 4.0f * uiScale;
 
     for (int i = 0; i < 9; i++)
     {
-        float cellX = innerStartX + i * cellPitch;
-        float sx = cellX + (cellPitch - slotSize) * 0.5f;
-        float sw = slotSize;
-        float sy = hotbarY + slotPad;
-        float sh = slotSize;
+        float sx = hotbarX + (1.0f + i * 20.0f) * unit;
+        float sy = hotbarY + 1.0f * unit;
+        float sw = 20.0f * unit;
+        float sh = 20.0f * unit;
 
         bool isSelected = (i == inventory.selectedHotbarIndex);
         bool isSwapSource = (m_selectedSwapSlot == i);
 
         if (isSwapSource)
         {
-            m_renderer.DrawRect(sx, sy, sw, sh, glm::vec4(0.35f, 0.55f, 0.85f, 0.55f));
+            m_renderer.DrawRect(sx + 2.0f * unit, sy + 2.0f * unit, 16.0f * unit, 16.0f * unit, glm::vec4(0.35f, 0.55f, 0.85f, 0.55f));
         }
 
         const ItemStack &stack = inventory.slots[i];
         if (!stack.IsEmpty())
         {
-            float iconSize = std::min(sw, sh) - (12.0f * uiScale);
-            m_renderer.DrawBlockIcon(sx + (sw - iconSize) * 0.5f, sy + (sh - iconSize) * 0.5f, iconSize, stack.id, terrainAtlas);
+            float iconSize = 16.0f * unit;
+            m_renderer.DrawBlockIcon(sx + 2.0f * unit, sy + 2.0f * unit, iconSize, stack.id, terrainAtlas);
             if (mode == GameMode::SURVIVAL && stack.count > 1)
             {
                 std::string countStr = std::to_string(stack.count);
                 m_renderer.DrawText(countStr,
-                                    sx + sw - m_renderer.MeasureTextWidth(countStr, countTextScale) - (3.0f * uiScale),
-                                    sy + sh - (15.0f * uiScale),
+                                    sx + sw - m_renderer.MeasureTextWidth(countStr, countTextScale) - (1.5f * unit),
+                                    sy + sh - (6.5f * unit),
                                     countTextScale, glm::vec4(1.0f));
             }
         }
@@ -143,12 +142,13 @@ void UIManager::DrawHotbar(float uiScale,
         {
             if (m_renderer.GetHotbarSelectionTexture() != 0)
             {
-                m_renderer.DrawTextureCropped(sx - selOutset, sy - selOutset, sw + 2.0f * selOutset, sh + 2.0f * selOutset,
+                // Classic Hotbar_selection.png is 24x24 centered over the 20x20 slot (-2px outset on each side)
+                m_renderer.DrawTextureCropped(sx - 2.0f * unit, sy - 2.0f * unit, 24.0f * unit, 24.0f * unit,
                                               m_renderer.GetHotbarSelectionTexture(), 0.0f, 0.0f, 1.0f, 1.0f, glm::vec4(1.0f));
             }
             else
             {
-                m_renderer.DrawRectOutline(sx - (2.0f * uiScale), sy - (2.0f * uiScale), sw + (4.0f * uiScale), sh + (4.0f * uiScale), 3.0f * uiScale, glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+                m_renderer.DrawRectOutline(sx, sy, sw, sh, 2.0f * unit, glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
             }
         }
 
