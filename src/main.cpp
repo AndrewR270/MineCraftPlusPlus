@@ -220,23 +220,30 @@ int main()
 
     AppContext appCtx;
     appCtx.camera = &camera;
-    appCtx.inventory.InitCreativeDefaults();
+    appCtx.inventory.ClearAll();
     appCtx.uiManager = &uiManager;
 
-    uiManager.SetOnSelectGamemode([&](GameMode chosenMode) {
+    uiManager.SetOnSelectGamemode([&](GameMode chosenMode)
+                                  {
         appCtx.mode = chosenMode;
-        if (chosenMode == GameMode::SURVIVAL)
+        appCtx.inventory.ClearAll();
+        if (chosenMode == GameMode::CREATIVE)
         {
-            appCtx.inventory.ClearAll();
-            appCtx.inventory.AddBlock(BlockID::DIRT, 16);
-            appCtx.inventory.AddBlock(BlockID::OAK_LOG, 8);
+            // Keep hotbar slots (0..8) empty; place all block types into main inventory slots (9..35)
+            const std::vector<BlockID> allBlocks = {
+                BlockID::DIRT, BlockID::GRASS, BlockID::STONE, BlockID::BEDROCK,
+                BlockID::COAL_ORE, BlockID::IRON_ORE, BlockID::GOLD_ORE, BlockID::LAPIS_ORE,
+                BlockID::DIAMOND_ORE, BlockID::REDSTONE_ORE, BlockID::SAND, BlockID::SANDSTONE,
+                BlockID::GRAVEL, BlockID::SNOW, BlockID::SNOWY_GRASS, BlockID::ICE,
+                BlockID::OAK_LOG, BlockID::SPRUCE_LOG, BlockID::OAK_LEAVES, BlockID::SPRUCE_LEAVES,
+                BlockID::CACTUS, BlockID::WATER, BlockID::LAVA
+            };
+            for (size_t i = 0; i < allBlocks.size() && (PlayerInventory::HOTBAR_SIZE + i) < PlayerInventory::TOTAL_SLOTS; i++)
+            {
+                appCtx.inventory.slots[PlayerInventory::HOTBAR_SIZE + i] = { allBlocks[i], 1 };
+            }
         }
-        else
-        {
-            appCtx.inventory.InitCreativeDefaults();
-        }
-        SetGameState(window, appCtx, GameState::PLAYING);
-    });
+        SetGameState(window, appCtx, GameState::PLAYING); });
 
     int pChunkX = (camera.Position.x >= 0) ? (static_cast<int>(camera.Position.x) / CHUNK_WIDTH) : ((static_cast<int>(camera.Position.x) - CHUNK_WIDTH + 1) / CHUNK_WIDTH);
     int pChunkZ = (camera.Position.z >= 0) ? (static_cast<int>(camera.Position.z) / CHUNK_DEPTH) : ((static_cast<int>(camera.Position.z) - CHUNK_DEPTH + 1) / CHUNK_DEPTH);

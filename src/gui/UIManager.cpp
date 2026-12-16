@@ -276,7 +276,7 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
     const int cols = 9;
     const int rows = 3;
 
-    if (mode == GameMode::SURVIVAL && m_renderer.GetInventoryTexture() != 0)
+    if (m_renderer.GetInventoryTexture() != 0)
     {
         // Classic Inventory GUI is 176x166 on a 256x256 texture; scale proportionally to available screen height
         const float guiW = 176.0f;
@@ -335,7 +335,7 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
                 if (!stack.IsEmpty())
                 {
                     m_renderer.DrawBlockIcon(sx + iconOffsetX, sy + iconOffsetY, iconSize, stack.id, terrainAtlas);
-                    if (stack.count > 1)
+                    if (mode == GameMode::SURVIVAL && stack.count > 1)
                     {
                         std::string countStr = std::to_string(stack.count);
                         m_renderer.DrawText(countStr,
@@ -372,14 +372,13 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
         m_renderer.DrawRectOutline(panelX, panelY, panelW, panelH, 3.0f * uiScale, glm::vec4(0.45f, 0.48f, 0.55f, 1.0f));
 
         float headerScale = 2.2f * uiScale;
-        std::string header = "CREATIVE BLOCKS (CLICK TO EQUIP)";
+        std::string header = (mode == GameMode::CREATIVE) ? "CREATIVE INVENTORY" : "SURVIVAL INVENTORY";
         m_renderer.DrawText(header, panelX + (16.0f * uiScale), panelY + (16.0f * uiScale), headerScale, glm::vec4(0.95f, 0.95f, 1.0f, 1.0f));
 
         float gridStartX = panelX + (12.0f * uiScale) + slotPad;
         float gridStartY = panelY + (48.0f * uiScale);
         float iconInset = 8.0f * uiScale;
 
-        const auto &catalog = GetCreativeCatalog();
         for (int r = 0; r < rows; r++)
         {
             for (int c = 0; c < cols; c++)
@@ -387,27 +386,41 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
                 int idx = r * cols + c;
                 float sx = gridStartX + c * (slotSize + slotPad);
                 float sy = gridStartY + r * (slotSize + slotPad);
+                int invIndex = 9 + idx;
 
                 bool hover = UIRenderer::IsPointInRect(mouseX, mouseY, sx, sy, slotSize, slotSize);
-                m_renderer.DrawRect(sx, sy, slotSize, slotSize, hover ? glm::vec4(0.32f, 0.36f, 0.44f, 0.95f) : glm::vec4(0.22f, 0.22f, 0.26f, 0.9f));
-                if (idx < static_cast<int>(catalog.size()))
+                bool isSwapSource = (m_selectedSwapSlot == invIndex);
+                glm::vec4 bg = isSwapSource ? glm::vec4(0.35f, 0.55f, 0.85f, 0.95f)
+                                            : (hover ? glm::vec4(0.32f, 0.36f, 0.44f, 0.95f) : glm::vec4(0.22f, 0.22f, 0.26f, 0.9f));
+                m_renderer.DrawRect(sx, sy, slotSize, slotSize, bg);
+
+                const ItemStack &stack = inventory.slots[invIndex];
+                if (!stack.IsEmpty())
                 {
-                    BlockID catalogBlock = catalog[idx];
-                    m_renderer.DrawBlockIcon(sx + iconInset, sy + iconInset, slotSize - 2.0f * iconInset, catalogBlock, terrainAtlas);
-
-                    if (hover)
+                    m_renderer.DrawBlockIcon(sx + iconInset, sy + iconInset, slotSize - 2.0f * iconInset, stack.id, terrainAtlas);
+                    if (mode == GameMode::SURVIVAL && stack.count > 1)
                     {
-                        float tipScale = 2.0f * uiScale;
-                        std::string tip(BlockRegistry::GetInstance().GetBlock(catalogBlock).name);
-                        m_renderer.DrawText(tip, panelX + panelW - m_renderer.MeasureTextWidth(tip, tipScale) - (16.0f * uiScale), panelY + (16.0f * uiScale), tipScale, glm::vec4(0.7f, 1.0f, 0.7f, 1.0f));
+                        float countScale = 2.0f * uiScale;
+                        std::string countStr = std::to_string(stack.count);
+                        m_renderer.DrawText(countStr,
+                                            sx + slotSize - m_renderer.MeasureTextWidth(countStr, countScale) - (4.0f * uiScale),
+                                            sy + slotSize - (16.0f * uiScale),
+                                            countScale, glm::vec4(1.0f));
                     }
+                }
 
-                    if (hover && m_leftClickPending)
+                if (hover && m_leftClickPending)
+                {
+                    if (m_selectedSwapSlot == -1)
                     {
-                        int activeSlot = inventory.selectedHotbarIndex;
-                        inventory.slots[activeSlot] = {catalogBlock, 1};
-                        m_leftClickPending = false;
+                        m_selectedSwapSlot = invIndex;
                     }
+                    else
+                    {
+                        std::swap(inventory.slots[m_selectedSwapSlot], inventory.slots[invIndex]);
+                        m_selectedSwapSlot = -1;
+                    }
+                    m_leftClickPending = false;
                 }
             }
         }
