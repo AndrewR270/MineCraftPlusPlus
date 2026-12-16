@@ -26,6 +26,14 @@ void UIManager::HandleLeftClick(double clickX, double clickY)
     m_clickY = clickY;
 }
 
+float UIManager::ComputeUIScale(int screenWidth, int screenHeight)
+{
+    // Base reference resolution is 1280x720 (uiScale = 1.0f); scales smoothly for smaller windows and 1440p/4K fullscreen
+    float scaleX = static_cast<float>(screenWidth) / 1280.0f;
+    float scaleY = static_cast<float>(screenHeight) / 720.0f;
+    return std::clamp(std::min(scaleX, scaleY), 0.60f, 3.0f);
+}
+
 const std::vector<BlockID> &UIManager::GetCreativeCatalog()
 {
     static const std::vector<BlockID> catalog = {
@@ -46,27 +54,28 @@ void UIManager::Render(int screenWidth, int screenHeight,
 {
     m_renderer.Begin(screenWidth, screenHeight);
 
-    const float slotSize = 48.0f;
-    const float slotPad = 6.0f;
+    const float uiScale = ComputeUIScale(screenWidth, screenHeight);
+    const float slotSize = 48.0f * uiScale;
+    const float slotPad = 6.0f * uiScale;
     const float hotbarWidth = 9.0f * slotSize + 10.0f * slotPad;
     const float hotbarX = (screenWidth - hotbarWidth) * 0.5f;
-    const float hotbarY = screenHeight - slotSize - 20.0f;
+    const float hotbarY = screenHeight - slotSize - (20.0f * uiScale);
     const float hotbarBarH = slotSize + 2.0f * slotPad;
 
     if (state == GameState::START_MENU)
     {
-        DrawStartMenu(screenWidth, screenHeight, mouseX, mouseY);
+        DrawStartMenu(screenWidth, screenHeight, uiScale, mouseX, mouseY);
     }
     else if (state == GameState::PLAYING)
     {
-        DrawPlayingHUD(screenWidth, screenHeight,
+        DrawPlayingHUD(screenWidth, screenHeight, uiScale,
                        hotbarX, hotbarY, hotbarWidth, hotbarBarH,
-                       mouseX, slotSize, slotPad,
+                       slotSize, slotPad,
                        mode, inventory, terrainAtlas);
     }
     else if (state == GameState::INVENTORY)
     {
-        DrawInventoryScreen(screenWidth, screenHeight,
+        DrawInventoryScreen(screenWidth, screenHeight, uiScale,
                             mouseX, mouseY,
                             slotSize, slotPad,
                             hotbarX, hotbarY, hotbarWidth, hotbarBarH,
@@ -77,8 +86,7 @@ void UIManager::Render(int screenWidth, int screenHeight,
     m_renderer.End();
 }
 
-void UIManager::DrawHotbar(int /*screenWidth*/, int /*screenHeight*/,
-                           double /*mouseX*/, double /*mouseY*/,
+void UIManager::DrawHotbar(float uiScale,
                            float slotSize, float slotPad,
                            float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
                            GameMode mode, PlayerInventory &inventory,
@@ -97,6 +105,8 @@ void UIManager::DrawHotbar(int /*screenWidth*/, int /*screenHeight*/,
     const float innerStartX = hotbarX + slotPad;
     const float innerWidth = hotbarWidth - 2.0f * slotPad;
     const float cellPitch = innerWidth / 9.0f;
+    const float countTextScale = 2.0f * uiScale;
+    const float selOutset = 4.0f * uiScale;
 
     for (int i = 0; i < 9; i++)
     {
@@ -117,12 +127,15 @@ void UIManager::DrawHotbar(int /*screenWidth*/, int /*screenHeight*/,
         const ItemStack &stack = inventory.slots[i];
         if (!stack.IsEmpty())
         {
-            float iconSize = std::min(sw, sh) - 12.0f;
+            float iconSize = std::min(sw, sh) - (12.0f * uiScale);
             m_renderer.DrawBlockIcon(sx + (sw - iconSize) * 0.5f, sy + (sh - iconSize) * 0.5f, iconSize, stack.id, terrainAtlas);
             if (mode == GameMode::SURVIVAL && stack.count > 1)
             {
                 std::string countStr = std::to_string(stack.count);
-                m_renderer.DrawText(countStr, sx + sw - m_renderer.MeasureTextWidth(countStr, 2.0f) - 3.0f, sy + sh - 15.0f, 2.0f, glm::vec4(1.0f));
+                m_renderer.DrawText(countStr,
+                                    sx + sw - m_renderer.MeasureTextWidth(countStr, countTextScale) - (3.0f * uiScale),
+                                    sy + sh - (15.0f * uiScale),
+                                    countTextScale, glm::vec4(1.0f));
             }
         }
 
@@ -130,12 +143,12 @@ void UIManager::DrawHotbar(int /*screenWidth*/, int /*screenHeight*/,
         {
             if (m_renderer.GetHotbarSelectionTexture() != 0)
             {
-                m_renderer.DrawTextureCropped(sx - 4.0f, sy - 4.0f, sw + 8.0f, sh + 8.0f,
+                m_renderer.DrawTextureCropped(sx - selOutset, sy - selOutset, sw + 2.0f * selOutset, sh + 2.0f * selOutset,
                                               m_renderer.GetHotbarSelectionTexture(), 0.0f, 0.0f, 1.0f, 1.0f, glm::vec4(1.0f));
             }
             else
             {
-                m_renderer.DrawRectOutline(sx - 2.0f, sy - 2.0f, sw + 4.0f, sh + 4.0f, 3.0f, glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
+                m_renderer.DrawRectOutline(sx - (2.0f * uiScale), sy - (2.0f * uiScale), sw + (4.0f * uiScale), sh + (4.0f * uiScale), 3.0f * uiScale, glm::vec4(1.0f, 1.0f, 1.0f, 1.0f));
             }
         }
 
@@ -162,14 +175,14 @@ void UIManager::DrawHotbar(int /*screenWidth*/, int /*screenHeight*/,
     }
 }
 
-void UIManager::DrawStartMenu(int screenWidth, int screenHeight, double mouseX, double mouseY)
+void UIManager::DrawStartMenu(int screenWidth, int screenHeight, float uiScale, double mouseX, double mouseY)
 {
     m_renderer.DrawTiledTexture(0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight),
-                                64.0f, m_renderer.GetMenuBackgroundTexture(), glm::vec4(0.65f, 0.65f, 0.65f, 1.0f));
+                                64.0f * uiScale, m_renderer.GetMenuBackgroundTexture(), glm::vec4(0.65f, 0.65f, 0.65f, 1.0f));
 
     if (m_renderer.GetLogoTexture() != 0 && m_renderer.GetLogoWidth() > 0 && m_renderer.GetLogoHeight() > 0)
     {
-        float maxLogoW = std::min(680.0f, screenWidth * 0.72f);
+        float maxLogoW = std::min(680.0f * uiScale, screenWidth * 0.72f);
         float aspect = static_cast<float>(m_renderer.GetLogoHeight()) / static_cast<float>(m_renderer.GetLogoWidth());
         float logoW = maxLogoW;
         float logoH = logoW * aspect;
@@ -180,27 +193,30 @@ void UIManager::DrawStartMenu(int screenWidth, int screenHeight, double mouseX, 
     else
     {
         std::string title = "MINECRAFT++";
-        float titleScale = 6.0f;
+        float titleScale = 6.0f * uiScale;
         float titleW = m_renderer.MeasureTextWidth(title, titleScale);
-        m_renderer.DrawText(title, (screenWidth - titleW) * 0.5f + 4.0f, screenHeight * 0.22f + 4.0f, titleScale, glm::vec4(0.0f, 0.0f, 0.0f, 0.85f));
+        float shadowOff = 4.0f * uiScale;
+        m_renderer.DrawText(title, (screenWidth - titleW) * 0.5f + shadowOff, screenHeight * 0.22f + shadowOff, titleScale, glm::vec4(0.0f, 0.0f, 0.0f, 0.85f));
         m_renderer.DrawText(title, (screenWidth - titleW) * 0.5f, screenHeight * 0.22f, titleScale, glm::vec4(0.95f, 0.95f, 0.95f, 1.0f));
     }
 
+    float subScale = 2.5f * uiScale;
     std::string sub = "SELECT GAMEMODE";
-    float subW = m_renderer.MeasureTextWidth(sub, 2.5f);
-    m_renderer.DrawText(sub, (screenWidth - subW) * 0.5f, screenHeight * 0.36f, 2.5f, glm::vec4(0.75f, 0.80f, 0.90f, 1.0f));
+    float subW = m_renderer.MeasureTextWidth(sub, subScale);
+    m_renderer.DrawText(sub, (screenWidth - subW) * 0.5f, screenHeight * 0.36f, subScale, glm::vec4(0.75f, 0.80f, 0.90f, 1.0f));
 
-    float btnW = 360.0f;
-    float btnH = 40.0f;
+    float btnW = 360.0f * uiScale;
+    float btnH = 40.0f * uiScale;
     float btnX = (screenWidth - btnW) * 0.5f;
     float survY = screenHeight * 0.45f;
-    float creaY = survY + btnH + 20.0f;
+    float creaY = survY + btnH + (20.0f * uiScale);
+    float btnTextScale = 2.5f * uiScale;
 
     bool hoverSurv = UIRenderer::IsPointInRect(mouseX, mouseY, btnX, survY, btnW, btnH);
     bool hoverCrea = UIRenderer::IsPointInRect(mouseX, mouseY, btnX, creaY, btnW, btnH);
 
-    m_renderer.DrawButton("Survival", btnX, survY, btnW, btnH, hoverSurv, 2.5f);
-    m_renderer.DrawButton("Creative", btnX, creaY, btnW, btnH, hoverCrea, 2.5f);
+    m_renderer.DrawButton("Survival", btnX, survY, btnW, btnH, hoverSurv, btnTextScale);
+    m_renderer.DrawButton("Creative", btnX, creaY, btnW, btnH, hoverCrea, btnTextScale);
 
     if (m_leftClickPending)
     {
@@ -219,32 +235,35 @@ void UIManager::DrawStartMenu(int screenWidth, int screenHeight, double mouseX, 
     }
 }
 
-void UIManager::DrawPlayingHUD(int screenWidth, int screenHeight,
+void UIManager::DrawPlayingHUD(int screenWidth, int screenHeight, float uiScale,
                                float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
-                               double mouseX, float slotSize, float slotPad,
+                               float slotSize, float slotPad,
                                GameMode mode, PlayerInventory &inventory,
                                const Texture &terrainAtlas)
 {
     float cx = screenWidth * 0.5f;
     float cy = screenHeight * 0.5f;
-    m_renderer.DrawRect(cx - 10.0f, cy - 1.5f, 20.0f, 3.0f, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
-    m_renderer.DrawRect(cx - 1.5f, cy - 10.0f, 3.0f, 20.0f, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
+    float crossHalf = 10.0f * uiScale;
+    float crossThick = std::max(2.0f, 3.0f * uiScale);
+    m_renderer.DrawRect(cx - crossHalf, cy - crossThick * 0.5f, crossHalf * 2.0f, crossThick, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
+    m_renderer.DrawRect(cx - crossThick * 0.5f, cy - crossHalf, crossThick, crossHalf * 2.0f, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
 
     BlockID activeId = inventory.GetActiveBlockID();
     if (activeId != BlockID::AIR)
     {
         const char *blockName = BlockRegistry::GetInstance().GetBlock(activeId).name;
         std::string nameStr(blockName);
-        float nw = m_renderer.MeasureTextWidth(nameStr, 2.2f);
-        m_renderer.DrawText(nameStr, (screenWidth - nw) * 0.5f, hotbarY - 26.0f, 2.2f, glm::vec4(1.0f, 1.0f, 0.85f, 0.95f));
+        float nameScale = 2.2f * uiScale;
+        float nw = m_renderer.MeasureTextWidth(nameStr, nameScale);
+        m_renderer.DrawText(nameStr, (screenWidth - nw) * 0.5f, hotbarY - (26.0f * uiScale), nameScale, glm::vec4(1.0f, 1.0f, 0.85f, 0.95f));
     }
 
-    DrawHotbar(screenWidth, screenHeight, mouseX, 0.0, slotSize, slotPad,
+    DrawHotbar(uiScale, slotSize, slotPad,
                hotbarX, hotbarY, hotbarWidth, hotbarBarH,
                mode, inventory, terrainAtlas, false);
 }
 
-void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight,
+void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiScale,
                                     double mouseX, double mouseY,
                                     float slotSize, float slotPad,
                                     float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
@@ -259,20 +278,25 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight,
 
     if (mode == GameMode::SURVIVAL && m_renderer.GetInventoryTexture() != 0)
     {
+        // Classic Inventory GUI is 176x166 on a 256x256 texture; scale proportionally to available screen height
         const float guiW = 176.0f;
         const float guiH = 166.0f;
-        float scale = std::min(3.0f, std::max(2.0f, (hotbarY - 32.0f) / guiH));
-        float panelW = guiW * scale;
-        float panelH = guiH * scale;
+        float maxAvailH = std::max(140.0f, hotbarY - (24.0f * uiScale));
+        float panelScale = std::min(3.0f * uiScale, maxAvailH / guiH);
+        float panelW = guiW * panelScale;
+        float panelH = guiH * panelScale;
         float panelX = (screenWidth - panelW) * 0.5f;
-        float panelY = hotbarY - panelH - 14.0f;
+        float panelY = hotbarY - panelH - (14.0f * uiScale);
 
         float uMax = guiW / 256.0f;
         float vMin = 1.0f - (guiH / 256.0f);
         m_renderer.DrawTextureCropped(panelX, panelY, panelW, panelH, m_renderer.GetInventoryTexture(), 0.0f, vMin, uMax, 1.0f, glm::vec4(1.0f));
 
         std::string header = "Crafting";
-        m_renderer.DrawText(header, panelX + (95.0f / guiW) * panelW, panelY + (6.0f / guiH) * panelH, 2.8f, glm::vec4(0.25f, 0.25f, 0.25f, 1.0f));
+        m_renderer.DrawText(header,
+                            panelX + (95.0f / guiW) * panelW,
+                            panelY + (6.0f / guiH) * panelH,
+                            0.95f * panelScale, glm::vec4(0.25f, 0.25f, 0.25f, 1.0f));
 
         const float cellSizeTex = 18.0f;
         const float iconSizeTex = 16.0f;
@@ -284,6 +308,7 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight,
         float iconSize = (iconSizeTex / guiW) * panelW;
         float iconOffsetX = ((cellSizeTex - iconSizeTex) * 0.5f / guiW) * panelW;
         float iconOffsetY = ((cellSizeTex - iconSizeTex) * 0.5f / guiH) * panelH;
+        float countScale = 0.65f * panelScale;
 
         for (int r = 0; r < rows; r++)
         {
@@ -313,7 +338,10 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight,
                     if (stack.count > 1)
                     {
                         std::string countStr = std::to_string(stack.count);
-                        m_renderer.DrawText(countStr, sx + cellW - m_renderer.MeasureTextWidth(countStr, 1.8f) - 3.0f, sy + cellH - 14.0f, 1.8f, glm::vec4(1.0f));
+                        m_renderer.DrawText(countStr,
+                                            sx + cellW - m_renderer.MeasureTextWidth(countStr, countScale) - (1.5f * panelScale),
+                                            sy + cellH - (6.0f * panelScale),
+                                            countScale, glm::vec4(1.0f));
                     }
                 }
 
@@ -335,19 +363,21 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight,
     }
     else
     {
-        float panelW = cols * slotSize + (cols + 1) * slotPad + 24.0f;
-        float panelH = rows * slotSize + (rows + 1) * slotPad + 64.0f;
+        float panelW = cols * slotSize + (cols + 1) * slotPad + (24.0f * uiScale);
+        float panelH = rows * slotSize + (rows + 1) * slotPad + (64.0f * uiScale);
         float panelX = (screenWidth - panelW) * 0.5f;
-        float panelY = hotbarY - panelH - 18.0f;
+        float panelY = hotbarY - panelH - (18.0f * uiScale);
 
         m_renderer.DrawRect(panelX, panelY, panelW, panelH, glm::vec4(0.14f, 0.15f, 0.18f, 0.95f));
-        m_renderer.DrawRectOutline(panelX, panelY, panelW, panelH, 3.0f, glm::vec4(0.45f, 0.48f, 0.55f, 1.0f));
+        m_renderer.DrawRectOutline(panelX, panelY, panelW, panelH, 3.0f * uiScale, glm::vec4(0.45f, 0.48f, 0.55f, 1.0f));
 
+        float headerScale = 2.2f * uiScale;
         std::string header = "CREATIVE BLOCKS (CLICK TO EQUIP)";
-        m_renderer.DrawText(header, panelX + 16.0f, panelY + 16.0f, 2.2f, glm::vec4(0.95f, 0.95f, 1.0f, 1.0f));
+        m_renderer.DrawText(header, panelX + (16.0f * uiScale), panelY + (16.0f * uiScale), headerScale, glm::vec4(0.95f, 0.95f, 1.0f, 1.0f));
 
-        float gridStartX = panelX + 12.0f + slotPad;
-        float gridStartY = panelY + 48.0f;
+        float gridStartX = panelX + (12.0f * uiScale) + slotPad;
+        float gridStartY = panelY + (48.0f * uiScale);
+        float iconInset = 8.0f * uiScale;
 
         const auto &catalog = GetCreativeCatalog();
         for (int r = 0; r < rows; r++)
@@ -363,12 +393,13 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight,
                 if (idx < static_cast<int>(catalog.size()))
                 {
                     BlockID catalogBlock = catalog[idx];
-                    m_renderer.DrawBlockIcon(sx + 8.0f, sy + 8.0f, slotSize - 16.0f, catalogBlock, terrainAtlas);
+                    m_renderer.DrawBlockIcon(sx + iconInset, sy + iconInset, slotSize - 2.0f * iconInset, catalogBlock, terrainAtlas);
 
                     if (hover)
                     {
+                        float tipScale = 2.0f * uiScale;
                         std::string tip(BlockRegistry::GetInstance().GetBlock(catalogBlock).name);
-                        m_renderer.DrawText(tip, panelX + panelW - m_renderer.MeasureTextWidth(tip, 2.0f) - 16.0f, panelY + 16.0f, 2.0f, glm::vec4(0.7f, 1.0f, 0.7f, 1.0f));
+                        m_renderer.DrawText(tip, panelX + panelW - m_renderer.MeasureTextWidth(tip, tipScale) - (16.0f * uiScale), panelY + (16.0f * uiScale), tipScale, glm::vec4(0.7f, 1.0f, 0.7f, 1.0f));
                     }
 
                     if (hover && m_leftClickPending)
@@ -382,7 +413,7 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight,
         }
     }
 
-    DrawHotbar(screenWidth, screenHeight, mouseX, 0.0, slotSize, slotPad,
+    DrawHotbar(uiScale, slotSize, slotPad,
                hotbarX, hotbarY, hotbarWidth, hotbarBarH,
                mode, inventory, terrainAtlas, true);
 }

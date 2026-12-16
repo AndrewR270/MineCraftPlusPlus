@@ -41,24 +41,24 @@ private:
     double m_clickX = 0.0;
     double m_clickY = 0.0;
 
+    static float ComputeUIScale(int screenWidth, int screenHeight);
     static const std::vector<BlockID> &GetCreativeCatalog();
 
-    void DrawHotbar(int screenWidth, int screenHeight,
-                    double mouseX, double mouseY,
+    void DrawHotbar(float uiScale,
                     float slotSize, float slotPad,
                     float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
                     GameMode mode, PlayerInventory &inventory,
                     const Texture &terrainAtlas, bool allowSlotClick);
 
-    void DrawStartMenu(int screenWidth, int screenHeight, double mouseX, double mouseY);
+    void DrawStartMenu(int screenWidth, int screenHeight, float uiScale, double mouseX, double mouseY);
 
-    void DrawPlayingHUD(int screenWidth, int screenHeight,
+    void DrawPlayingHUD(int screenWidth, int screenHeight, float uiScale,
                         float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
-                        double mouseX, float slotSize, float slotPad,
+                        float slotSize, float slotPad,
                         GameMode mode, PlayerInventory &inventory,
                         const Texture &terrainAtlas);
 
-    void DrawInventoryScreen(int screenWidth, int screenHeight,
+    void DrawInventoryScreen(int screenWidth, int screenHeight, float uiScale,
                              double mouseX, double mouseY,
                              float slotSize, float slotPad,
                              float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
