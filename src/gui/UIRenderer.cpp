@@ -139,6 +139,26 @@ void UIRenderer::SubmitQuad(float x, float y, float w, float h, float uMin, floa
     glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
+void UIRenderer::SubmitTexturedQuad(const glm::vec2 &p0, const glm::vec2 &p1, const glm::vec2 &p2, const glm::vec2 &p3,
+                                    const UVCoord &uv, const glm::vec4 &color)
+{
+    // p0 = bottom-left, p1 = top-left, p2 = top-right, p3 = bottom-right of the face
+    glUniform4f(glGetUniformLocation(m_shader.ID, "uColor"), color.r, color.g, color.b, color.a);
+
+    float vertices[6][4] = {
+        {p0.x, p0.y, uv.uMin, uv.vMin},
+        {p1.x, p1.y, uv.uMin, uv.vMax},
+        {p2.x, p2.y, uv.uMax, uv.vMax},
+
+        {p0.x, p0.y, uv.uMin, uv.vMin},
+        {p2.x, p2.y, uv.uMax, uv.vMax},
+        {p3.x, p3.y, uv.uMax, uv.vMin}};
+
+    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+}
+
 void UIRenderer::DrawRect(float x, float y, float w, float h, const glm::vec4 &color)
 {
     glUniform1i(glGetUniformLocation(m_shader.ID, "uUseTexture"), 0);
@@ -247,20 +267,46 @@ void UIRenderer::DrawBlockIcon(float x, float y, float size, BlockID id, const T
         return;
 
     const BlockData &data = BlockRegistry::GetInstance().GetBlock(id);
-    // Use side texture for blocks like grass/logs/sandstone so they are easily recognizable
-    UVCoord iconUV = (id == BlockID::GRASS || id == BlockID::SNOWY_GRASS ||
-                      id == BlockID::OAK_LOG || id == BlockID::SPRUCE_LOG ||
-                      id == BlockID::SANDSTONE || id == BlockID::CACTUS)
-                         ? data.side
-                         : data.top;
+    atlas.Bind(0);
+    glUniform1i(glGetUniformLocation(m_shader.ID, "uUseTexture"), 1);
 
-    glm::vec4 tint(1.0f);
-    if (id == BlockID::OAK_LEAVES || id == BlockID::SPRUCE_LEAVES)
-    {
-        tint = glm::vec4(0.48f, 0.77f, 0.31f, 1.0f);
-    }
+    // Classic isometric projection vertices inside the [x, x+size] x [y, y+size] slot box
+    // Matches Java Minecraft's GUI item block orientation (top face + front-left + front-right)
+    float insetX = (id == BlockID::CACTUS) ? (size * 0.06f) : 0.0f;
+    float waterDrop = (id == BlockID::WATER) ? (size * 0.07f) : 0.0f;
 
-    DrawTexturedRect(x, y, size, size, iconUV, atlas, tint);
+    float cx = x + size * 0.5f;
+    float leftX = x + size * 0.06f + insetX;
+    float rightX = x + size * 0.94f - insetX;
+
+    float topY = y + size * 0.04f + waterDrop;
+    float upperMidY = y + size * 0.27f + waterDrop;
+    float centerY = y + size * 0.50f + waterDrop;
+    float lowerMidY = y + size * 0.73f;
+    float bottomY = y + size * 0.96f;
+
+    glm::vec2 vTop(cx, topY);
+    glm::vec2 vUpperLeft(leftX, upperMidY);
+    glm::vec2 vUpperRight(rightX, upperMidY);
+    glm::vec2 vCenter(cx, centerY);
+    glm::vec2 vLowerLeft(leftX, lowerMidY);
+    glm::vec2 vLowerRight(rightX, lowerMidY);
+    glm::vec2 vBottom(cx, bottomY);
+
+    bool isLeaf = (id == BlockID::OAK_LEAVES || id == BlockID::SPRUCE_LEAVES);
+    glm::vec3 biomeGreen(0.48f, 0.77f, 0.31f);
+    float alpha = (id == BlockID::WATER || id == BlockID::ICE) ? 0.88f : 1.0f;
+
+    // 1. Top Face (+Y, brightest: 1.0)
+    glm::vec3 topTint = (id == BlockID::GRASS || isLeaf) ? biomeGreen : glm::vec3(1.0f);
+    SubmitTexturedQuad(vUpperLeft, vTop, vUpperRight, vCenter, data.top, glm::vec4(topTint * 1.0f, alpha));
+
+    // 2. Front-Left Face (medium shade: 0.80)
+    glm::vec3 sideTint = isLeaf ? biomeGreen : glm::vec3(1.0f);
+    SubmitTexturedQuad(vLowerLeft, vUpperLeft, vCenter, vBottom, data.side, glm::vec4(sideTint * 0.80f, alpha));
+
+    // 3. Front-Right Face (shadowed shade: 0.60)
+    SubmitTexturedQuad(vBottom, vCenter, vUpperRight, vLowerRight, data.side, glm::vec4(sideTint * 0.60f, alpha));
 }
 
 bool UIRenderer::IsPointInRect(double px, double py, float x, float y, float w, float h)

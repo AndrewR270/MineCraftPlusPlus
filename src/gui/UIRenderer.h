@@ -72,6 +72,8 @@ private:
     static unsigned int LoadGUITexture(const char *path, int *outWidth = nullptr, int *outHeight = nullptr);
     void DrawTextureID(float x, float y, float w, float h, unsigned int texID, float uMin, float vMin, float uMax, float vMax, const glm::vec4 &tint);
     void SubmitQuad(float x, float y, float w, float h, float uMin, float vMin, float uMax, float vMax);
+    void SubmitTexturedQuad(const glm::vec2 &p0, const glm::vec2 &p1, const glm::vec2 &p2, const glm::vec2 &p3,
+                            const UVCoord &uv, const glm::vec4 &color);
 };
 
 #endif
