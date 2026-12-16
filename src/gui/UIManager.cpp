@@ -229,21 +229,16 @@ void UIManager::DrawHotbar(float uiScale,
 
         if (allowSlotClick && m_leftClickPending && UIRenderer::IsPointInRect(m_clickX, m_clickY, sx, sy, sw, sh))
         {
-            if (mode == GameMode::CREATIVE)
+            if (m_selectedSwapSlot == -1)
             {
+                m_selectedSwapSlot = i;
                 inventory.selectedHotbarIndex = i;
             }
             else
             {
-                if (m_selectedSwapSlot == -1)
-                {
-                    m_selectedSwapSlot = i;
-                }
-                else
-                {
-                    std::swap(inventory.slots[m_selectedSwapSlot], inventory.slots[i]);
-                    m_selectedSwapSlot = -1;
-                }
+                std::swap(inventory.slots[m_selectedSwapSlot], inventory.slots[i]);
+                inventory.selectedHotbarIndex = i;
+                m_selectedSwapSlot = -1;
             }
             m_leftClickPending = false;
         }
