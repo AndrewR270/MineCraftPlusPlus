@@ -32,6 +32,9 @@ struct PlayerInventory {
 
     std::array<ItemStack, TOTAL_SLOTS> slots;
     int selectedHotbarIndex = 0;
+    int health = 20;
+    int maxHealth = 20;
+    float lastDamageTime = -10.0f;
 
     PlayerInventory() {
         ClearAll();
@@ -40,20 +43,14 @@ struct PlayerInventory {
     void ClearAll() {
         for (auto& s : slots) s.Clear();
         selectedHotbarIndex = 0;
+        health = maxHealth;
+        lastDamageTime = -10.0f;
     }
 
     // Populates default starting blocks for Creative mode
     void InitCreativeDefaults() {
         ClearAll();
-        slots[0] = { BlockID::GRASS, 1 };
-        slots[1] = { BlockID::DIRT, 1 };
-        slots[2] = { BlockID::STONE, 1 };
-        slots[3] = { BlockID::OAK_LOG, 1 };
-        slots[4] = { BlockID::OAK_LEAVES, 1 };
-        slots[5] = { BlockID::SAND, 1 };
-        slots[6] = { BlockID::SANDSTONE, 1 };
-        slots[7] = { BlockID::SNOW, 1 };
-        slots[8] = { BlockID::ICE, 1 };
+        health = maxHealth;
     }
 
     // Adds mined blocks in Survival (stacks up to 64, prioritizes existing stacks)
@@ -101,6 +98,17 @@ struct PlayerInventory {
 
     const ItemStack& GetActiveStack() const {
         return slots[selectedHotbarIndex];
+    }
+
+    void TakeDamage(int amount, float currentTime) {
+        if (amount <= 0 || health <= 0) return;
+        health = (health - amount > 0) ? (health - amount) : 0;
+        lastDamageTime = currentTime;
+    }
+    
+    void Heal(int amount) {
+        if (amount <= 0 || health <= 0) return;
+        health = (health + amount < maxHealth) ? (health + amount) : maxHealth;
     }
 };
 

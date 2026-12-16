@@ -70,6 +70,12 @@ UIRenderer::UIRenderer(const char *vsPath, const char *fsPath)
     m_hotbarSelectionTex = LoadGUITexture("assets/gui/Hotbar_selection.png");
     m_inventoryTex = LoadGUITexture("assets/gui/Inventory.png");
     m_logoTex = LoadGUITexture("assets/gui/MCPPLogo.png", &m_logoWidth, &m_logoHeight);
+    m_heartContainerTex = LoadGUITexture("assets/gui/Container.png");
+    m_heartContainerBlinkingTex = LoadGUITexture("assets/gui/Container_blinking.png");
+    m_heartFullTex = LoadGUITexture("assets/gui/Full.png");
+    m_heartFullBlinkingTex = LoadGUITexture("assets/gui/Full_blinking.png");
+    m_heartHalfTex = LoadGUITexture("assets/gui/Half.png");
+    m_heartHalfBlinkingTex = LoadGUITexture("assets/gui/Half_blinking.png");
 }
 
 UIRenderer::~UIRenderer()
@@ -88,6 +94,18 @@ UIRenderer::~UIRenderer()
         glDeleteTextures(1, &m_inventoryTex);
     if (m_logoTex)
         glDeleteTextures(1, &m_logoTex);
+    if (m_heartContainerTex)
+        glDeleteTextures(1, &m_heartContainerTex);
+    if (m_heartContainerBlinkingTex)
+        glDeleteTextures(1, &m_heartContainerBlinkingTex);
+    if (m_heartFullTex)
+        glDeleteTextures(1, &m_heartFullTex);
+    if (m_heartFullBlinkingTex)
+        glDeleteTextures(1, &m_heartFullBlinkingTex);
+    if (m_heartHalfTex)
+        glDeleteTextures(1, &m_heartHalfTex);
+    if (m_heartHalfBlinkingTex)
+        glDeleteTextures(1, &m_heartHalfBlinkingTex);
 
     if (m_vbo)
         glDeleteBuffers(1, &m_vbo);

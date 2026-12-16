@@ -18,6 +18,18 @@
 #include <string>
 #include <algorithm>
 #include "gui/UIManager.h"
+#include <stb_image.h>
+#include "world/World.h"
+#include "GameState.h"
+#include "gui/UIRenderer.h"
+#include "gui/UIManager.h"
+#include <iostream>
+#include <cstdlib>
+#include <ctime>
+#include <vector>
+#include <string>
+#include <algorithm>
+#include <stb_image.h>
 
 int g_screenWidth = 1280;
 int g_screenHeight = 720;
@@ -184,6 +196,23 @@ int main()
         return -1;
     }
     glfwMakeContextCurrent(window);
+
+    // Set runtime window/taskbar icon (GLFW expects unflipped top-to-bottom RGBA pixels)
+    stbi_set_flip_vertically_on_load(false);
+    int iconW = 0, iconH = 0, iconChannels = 0;
+    unsigned char *iconPixels = stbi_load("assets/gui/MCPPLogo.png", &iconW, &iconH, &iconChannels, 4);
+    if (iconPixels && iconW > 0 && iconH > 0)
+    {
+        GLFWimage windowIcon;
+        windowIcon.width = iconW;
+        windowIcon.height = iconH;
+        windowIcon.pixels = iconPixels;
+        glfwSetWindowIcon(window, 1, &windowIcon);
+    }
+    if (iconPixels)
+    {
+        stbi_image_free(iconPixels);
+    }
 
     // Disable V-Sync (0) to unlock frame rates
     glfwSwapInterval(0);
@@ -370,7 +399,8 @@ int main()
         glfwGetCursorPos(window, &mouseX, &mouseY);
 
         uiManager.Render(g_screenWidth, g_screenHeight, mouseX, mouseY,
-                         appCtx.state, appCtx.mode, appCtx.inventory, terrainAtlas);
+                         appCtx.state, appCtx.mode, appCtx.inventory, terrainAtlas,
+                         currentFrame);
 
         glfwSwapBuffers(window);
         glfwPollEvents();

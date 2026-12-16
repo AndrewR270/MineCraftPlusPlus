@@ -41,6 +41,12 @@ public:
     unsigned int GetHotbarSelectionTexture() const { return m_hotbarSelectionTex; }
     unsigned int GetInventoryTexture() const { return m_inventoryTex; }
     unsigned int GetLogoTexture() const { return m_logoTex; }
+    unsigned int GetHeartContainerTexture() const { return m_heartContainerTex; }
+    unsigned int GetHeartContainerBlinkingTexture() const { return m_heartContainerBlinkingTex; }
+    unsigned int GetHeartFullTexture() const { return m_heartFullTex; }
+    unsigned int GetHeartFullBlinkingTexture() const { return m_heartFullBlinkingTex; }
+    unsigned int GetHeartHalfTexture() const { return m_heartHalfTex; }
+    unsigned int GetHeartHalfBlinkingTexture() const { return m_heartHalfBlinkingTex; }
     int GetLogoWidth() const { return m_logoWidth; }
     int GetLogoHeight() const { return m_logoHeight; }
 
@@ -66,6 +72,12 @@ private:
     unsigned int m_hotbarSelectionTex = 0;
     unsigned int m_inventoryTex = 0;
     unsigned int m_logoTex = 0;
+    unsigned int m_heartContainerTex = 0;
+    unsigned int m_heartContainerBlinkingTex = 0;
+    unsigned int m_heartFullTex = 0;
+    unsigned int m_heartFullBlinkingTex = 0;
+    unsigned int m_heartHalfTex = 0;
+    unsigned int m_heartHalfBlinkingTex = 0;
     int m_logoWidth = 0;
     int m_logoHeight = 0;
 

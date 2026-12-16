@@ -1,6 +1,7 @@
 #include "UIManager.h"
 #include "../world/BlockRegistry.h"
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 UIManager::UIManager(UIRenderer &renderer)
@@ -50,7 +51,8 @@ void UIManager::Render(int screenWidth, int screenHeight,
                        double mouseX, double mouseY,
                        GameState state, GameMode mode,
                        PlayerInventory &inventory,
-                       const Texture &terrainAtlas)
+                       const Texture &terrainAtlas,
+                       float currentTime)
 {
     m_renderer.Begin(screenWidth, screenHeight);
 
@@ -73,7 +75,7 @@ void UIManager::Render(int screenWidth, int screenHeight,
         DrawPlayingHUD(screenWidth, screenHeight, uiScale,
                        hotbarX, hotbarY, hotbarWidth, hotbarBarH,
                        slotSize, slotPad,
-                       mode, inventory, terrainAtlas);
+                       mode, inventory, terrainAtlas, currentTime);
     }
     else if (state == GameState::INVENTORY)
     {
@@ -86,6 +88,79 @@ void UIManager::Render(int screenWidth, int screenHeight,
 
     m_leftClickPending = false;
     m_renderer.End();
+}
+
+void UIManager::DrawHealthBar(float uiScale,
+                              float hotbarX, float hotbarY, float /*hotbarWidth*/,
+                              const PlayerInventory &inventory,
+                              float currentTime)
+{
+    const int numHearts = 10;
+    const float heartSize = 18.0f * uiScale;
+    const float heartSpacing = 1.0f * uiScale;
+
+    // Align the 10-heart bar with the left edge of the hotbar, sitting just above it
+    const float startX = hotbarX;
+    const float startY = hotbarY - heartSize - (6.0f * uiScale);
+
+    // Blink briefly right after taking damage (e.g., within 0.6 seconds)
+    bool isBlinking = (currentTime - inventory.lastDamageTime) >= 0.0f &&
+                      (currentTime - inventory.lastDamageTime) < 0.6f &&
+                      (static_cast<int>(std::floor(currentTime * 10.0f)) % 2 == 0);
+
+    unsigned int containerTex = isBlinking ? m_renderer.GetHeartContainerBlinkingTexture()
+                                           : m_renderer.GetHeartContainerTexture();
+    unsigned int fullTex = isBlinking ? m_renderer.GetHeartFullBlinkingTexture()
+                                      : m_renderer.GetHeartFullTexture();
+    unsigned int halfTex = isBlinking ? m_renderer.GetHeartHalfBlinkingTexture()
+                                      : m_renderer.GetHeartHalfTexture();
+
+    int clampedHealth = std::clamp(inventory.health, 0, inventory.maxHealth);
+
+    for (int i = 0; i < numHearts; i++)
+    {
+        float hx = startX + i * (heartSize + heartSpacing);
+        int heartHpThreshold = (i + 1) * 2;
+
+        if (containerTex != 0)
+        {
+            m_renderer.DrawTextureCropped(hx, startY, heartSize, heartSize,
+                                          containerTex, 0.0f, 0.0f, 1.0f, 1.0f, glm::vec4(1.0f));
+        }
+        else
+        {
+            m_renderer.DrawRectOutline(hx, startY, heartSize, heartSize, 1.5f * uiScale, glm::vec4(0.15f, 0.15f, 0.15f, 0.9f));
+        }
+
+        if (clampedHealth >= heartHpThreshold)
+        {
+            if (fullTex != 0)
+            {
+                m_renderer.DrawTextureCropped(hx, startY, heartSize, heartSize,
+                                              fullTex, 0.0f, 0.0f, 1.0f, 1.0f, glm::vec4(1.0f));
+            }
+            else
+            {
+                m_renderer.DrawRect(hx + 2.0f * uiScale, startY + 2.0f * uiScale,
+                                    heartSize - 4.0f * uiScale, heartSize - 4.0f * uiScale,
+                                    glm::vec4(0.85f, 0.12f, 0.12f, 1.0f));
+            }
+        }
+        else if (clampedHealth == heartHpThreshold - 1)
+        {
+            if (halfTex != 0)
+            {
+                m_renderer.DrawTextureCropped(hx, startY, heartSize, heartSize,
+                                              halfTex, 0.0f, 0.0f, 1.0f, 1.0f, glm::vec4(1.0f));
+            }
+            else
+            {
+                m_renderer.DrawRect(hx + 2.0f * uiScale, startY + 2.0f * uiScale,
+                                    (heartSize - 4.0f * uiScale) * 0.5f, heartSize - 4.0f * uiScale,
+                                    glm::vec4(0.85f, 0.12f, 0.12f, 1.0f));
+            }
+        }
+    }
 }
 
 void UIManager::DrawHotbar(float uiScale,
@@ -239,7 +314,8 @@ void UIManager::DrawPlayingHUD(int screenWidth, int screenHeight, float uiScale,
                                float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
                                float slotSize, float slotPad,
                                GameMode mode, PlayerInventory &inventory,
-                               const Texture &terrainAtlas)
+                               const Texture &terrainAtlas,
+                               float currentTime)
 {
     float cx = screenWidth * 0.5f;
     float cy = screenHeight * 0.5f;
@@ -248,6 +324,14 @@ void UIManager::DrawPlayingHUD(int screenWidth, int screenHeight, float uiScale,
     m_renderer.DrawRect(cx - crossHalf, cy - crossThick * 0.5f, crossHalf * 2.0f, crossThick, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
     m_renderer.DrawRect(cx - crossThick * 0.5f, cy - crossHalf, crossThick, crossHalf * 2.0f, glm::vec4(1.0f, 1.0f, 1.0f, 0.85f));
 
+    // Only draw the health bar in Survival mode
+    float nameOffsetY = 26.0f * uiScale;
+    if (mode == GameMode::SURVIVAL)
+    {
+        DrawHealthBar(uiScale, hotbarX, hotbarY, hotbarWidth, inventory, currentTime);
+        nameOffsetY += (18.0f * uiScale) + (8.0f * uiScale);
+    }
+
     BlockID activeId = inventory.GetActiveBlockID();
     if (activeId != BlockID::AIR)
     {
@@ -255,7 +339,7 @@ void UIManager::DrawPlayingHUD(int screenWidth, int screenHeight, float uiScale,
         std::string nameStr(blockName);
         float nameScale = 2.2f * uiScale;
         float nw = m_renderer.MeasureTextWidth(nameStr, nameScale);
-        m_renderer.DrawText(nameStr, (screenWidth - nw) * 0.5f, hotbarY - (26.0f * uiScale), nameScale, glm::vec4(1.0f, 1.0f, 0.85f, 0.95f));
+        m_renderer.DrawText(nameStr, (screenWidth - nw) * 0.5f, hotbarY - nameOffsetY, nameScale, glm::vec4(1.0f, 1.0f, 0.85f, 0.95f));
     }
 
     DrawHotbar(uiScale, slotSize, slotPad,
@@ -273,6 +357,12 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
     m_renderer.DrawRect(0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight),
                         glm::vec4(0.0f, 0.0f, 0.0f, 0.50f));
 
+    // In Survival mode, reserve vertical clearance for the 10-heart bar sitting above the hotbar
+    const float healthClearance = (mode == GameMode::SURVIVAL)
+                                      ? ((18.0f * uiScale) + (12.0f * uiScale))
+                                      : 0.0f;
+    const float anchorY = hotbarY - healthClearance;
+
     const int cols = 9;
     const int rows = 3;
 
@@ -281,12 +371,12 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
         // Classic Inventory GUI is 176x166 on a 256x256 texture; scale proportionally to available screen height
         const float guiW = 176.0f;
         const float guiH = 166.0f;
-        float maxAvailH = std::max(140.0f, hotbarY - (24.0f * uiScale));
+        float maxAvailH = std::max(140.0f, anchorY - (24.0f * uiScale));
         float panelScale = std::min(3.0f * uiScale, maxAvailH / guiH);
         float panelW = guiW * panelScale;
         float panelH = guiH * panelScale;
         float panelX = (screenWidth - panelW) * 0.5f;
-        float panelY = hotbarY - panelH - (14.0f * uiScale);
+        float panelY = anchorY - panelH - (14.0f * uiScale);
 
         float uMax = guiW / 256.0f;
         float vMin = 1.0f - (guiH / 256.0f);
@@ -366,7 +456,7 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
         float panelW = cols * slotSize + (cols + 1) * slotPad + (24.0f * uiScale);
         float panelH = rows * slotSize + (rows + 1) * slotPad + (64.0f * uiScale);
         float panelX = (screenWidth - panelW) * 0.5f;
-        float panelY = hotbarY - panelH - (18.0f * uiScale);
+        float panelY = anchorY - panelH - (18.0f * uiScale);
 
         m_renderer.DrawRect(panelX, panelY, panelW, panelH, glm::vec4(0.14f, 0.15f, 0.18f, 0.95f));
         m_renderer.DrawRectOutline(panelX, panelY, panelW, panelH, 3.0f * uiScale, glm::vec4(0.45f, 0.48f, 0.55f, 1.0f));
@@ -424,6 +514,12 @@ void UIManager::DrawInventoryScreen(int screenWidth, int screenHeight, float uiS
                 }
             }
         }
+    }
+
+    // Keep the health bar visible above the hotbar while viewing the inventory in Survival mode
+    if (mode == GameMode::SURVIVAL)
+    {
+        DrawHealthBar(uiScale, hotbarX, hotbarY, hotbarWidth, inventory, 0.0f);
     }
 
     DrawHotbar(uiScale, slotSize, slotPad,

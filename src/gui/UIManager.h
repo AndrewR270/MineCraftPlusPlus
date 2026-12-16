@@ -30,7 +30,8 @@ public:
                 double mouseX, double mouseY,
                 GameState state, GameMode mode,
                 PlayerInventory &inventory,
-                const Texture &terrainAtlas);
+                const Texture &terrainAtlas,
+                float currentTime = 0.0f);
 
 private:
     UIRenderer &m_renderer;
@@ -50,13 +51,19 @@ private:
                     GameMode mode, PlayerInventory &inventory,
                     const Texture &terrainAtlas, bool allowSlotClick);
 
+    void DrawHealthBar(float uiScale,
+                       float hotbarX, float hotbarY, float hotbarWidth,
+                       const PlayerInventory &inventory,
+                       float currentTime);
+
     void DrawStartMenu(int screenWidth, int screenHeight, float uiScale, double mouseX, double mouseY);
 
     void DrawPlayingHUD(int screenWidth, int screenHeight, float uiScale,
                         float hotbarX, float hotbarY, float hotbarWidth, float hotbarBarH,
                         float slotSize, float slotPad,
                         GameMode mode, PlayerInventory &inventory,
-                        const Texture &terrainAtlas);
+                        const Texture &terrainAtlas,
+                        float currentTime);
 
     void DrawInventoryScreen(int screenWidth, int screenHeight, float uiScale,
                              double mouseX, double mouseY,
