@@ -6,19 +6,9 @@
 #include "graphics/Shader.h"
 #include "graphics/Texture.h"
 #include "graphics/Frustum.h"
+#include "graphics/WireframeBox.h"
 #include "world/BlockRegistry.h"
 #include "world/Chunk.h"
-#include "world/World.h"
-#include "GameState.h"
-#include "gui/UIRenderer.h"
-#include <iostream>
-#include <cstdlib>
-#include <ctime>
-#include <vector>
-#include <string>
-#include <algorithm>
-#include "gui/UIManager.h"
-#include <stb_image.h>
 #include "world/World.h"
 #include "GameState.h"
 #include "gui/UIRenderer.h"
@@ -42,11 +32,27 @@ bool firstMouse = true;
 struct AppContext
 {
     Camera *camera = nullptr;
+    World *world = nullptr;
     GameState state = GameState::START_MENU;
     GameMode mode = GameMode::CREATIVE;
     PlayerInventory inventory;
     UIManager *uiManager = nullptr;
 };
+
+namespace
+{
+    constexpr float kBlockReachDistance = 6.0f;
+
+    // Prevents placing a solid block directly inside the camera/player volume
+    bool IntersectsPlayerEye(const glm::ivec3 &blockPos, const glm::vec3 &eyePos)
+    {
+        glm::vec3 minB = glm::vec3(blockPos) - glm::vec3(0.5f);
+        glm::vec3 maxB = glm::vec3(blockPos) + glm::vec3(0.5f);
+        return (eyePos.x >= minB.x && eyePos.x <= maxB.x) &&
+               (eyePos.y >= minB.y - 1.5f && eyePos.y <= maxB.y + 0.2f) &&
+               (eyePos.z >= minB.z && eyePos.z <= maxB.z);
+    }
+}
 
 void SetGameState(GLFWwindow *window, AppContext &ctx, GameState newState)
 {
@@ -126,14 +132,64 @@ void scroll_callback(GLFWwindow *window, double /*xoffset*/, double yoffset)
 void mouse_button_callback(GLFWwindow *window, int button, int action, int /*mods*/)
 {
     AppContext *ctx = static_cast<AppContext *>(glfwGetWindowUserPointer(window));
-    if (!ctx || !ctx->uiManager)
+    if (!ctx)
         return;
 
-    if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS && ctx->state != GameState::PLAYING)
+    if (ctx->state != GameState::PLAYING)
     {
-        double cx = 0.0, cy = 0.0;
-        glfwGetCursorPos(window, &cx, &cy);
-        ctx->uiManager->HandleLeftClick(cx, cy);
+        if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS && ctx->uiManager)
+        {
+            double cx = 0.0, cy = 0.0;
+            glfwGetCursorPos(window, &cx, &cy);
+            ctx->uiManager->HandleLeftClick(cx, cy);
+        }
+        return;
+    }
+
+    if (action != GLFW_PRESS || !ctx->camera || !ctx->world)
+        return;
+
+    RaycastResult hit = ctx->world->Raycast(ctx->camera->Position, ctx->camera->Front, kBlockReachDistance);
+    if (!hit.hit)
+        return;
+
+    if (button == GLFW_MOUSE_BUTTON_LEFT)
+    {
+        // Break targeted block (keep bedrock unbreakable in Survival)
+        if (ctx->mode == GameMode::CREATIVE || hit.blockId != BlockID::BEDROCK)
+        {
+            ctx->world->SetBlock(hit.hitPos.x, hit.hitPos.y, hit.hitPos.z, BlockID::AIR);
+            if (ctx->mode == GameMode::SURVIVAL && hit.blockId != BlockID::AIR)
+            {
+                ctx->inventory.AddBlock(hit.blockId, 1);
+            }
+        }
+    }
+    else if (button == GLFW_MOUSE_BUTTON_RIGHT)
+    {
+        ItemStack &activeStack = ctx->inventory.slots[ctx->inventory.selectedHotbarIndex];
+        if (activeStack.IsEmpty() || activeStack.id == BlockID::AIR)
+            return;
+
+        if (hit.placePos.y < 0 || hit.placePos.y >= CHUNK_HEIGHT)
+            return;
+
+        if (ctx->world->GetBlock(hit.placePos.x, hit.placePos.y, hit.placePos.z) != BlockID::AIR)
+            return;
+
+        const BlockData &placeData = BlockRegistry::GetInstance().GetBlock(activeStack.id);
+        if (placeData.isSolid && IntersectsPlayerEye(hit.placePos, ctx->camera->Position))
+            return;
+
+        ctx->world->SetBlock(hit.placePos.x, hit.placePos.y, hit.placePos.z, activeStack.id);
+        if (ctx->mode == GameMode::SURVIVAL)
+        {
+            activeStack.count--;
+            if (activeStack.count <= 0)
+            {
+                activeStack.Clear();
+            }
+        }
     }
 }
 
@@ -231,6 +287,7 @@ int main()
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     Shader ourShader("shaders/vertex.vs", "shaders/fragment.fs");
+    WireframeBox targetBox;
     UIRenderer ui("shaders/ui.vs", "shaders/ui.fs");
     UIManager uiManager(ui);
 
@@ -249,6 +306,7 @@ int main()
 
     AppContext appCtx;
     appCtx.camera = &camera;
+    appCtx.world = &world;
     appCtx.inventory.ClearAll();
     appCtx.uiManager = &uiManager;
 
@@ -303,7 +361,7 @@ int main()
         // Only allow movement when actively PLAYING
         if (appCtx.state == GameState::PLAYING)
         {
-            float velocityMultiplier = (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS) ? 10.0f : 2.0f;
+            float velocityMultiplier = (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_ALT) == GLFW_PRESS) ? 10.0f : 2.0f;
             float currentDeltaTime = deltaTime * velocityMultiplier;
 
             if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
@@ -316,7 +374,7 @@ int main()
                 camera.ProcessKeyboard(RIGHT, currentDeltaTime);
             if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
                 camera.ProcessKeyboard(UP, currentDeltaTime);
-            if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS)
+            if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
                 camera.ProcessKeyboard(DOWN, currentDeltaTime);
         }
 
@@ -393,6 +451,15 @@ int main()
             chunk->DrawTransparent();
         }
         glDepthMask(GL_TRUE);
+
+        if (appCtx.state == GameState::PLAYING)
+        {
+            RaycastResult target = world.Raycast(camera.Position, camera.Front, kBlockReachDistance);
+            if (target.hit)
+            {
+                targetBox.Draw(target.hitPos, view, projection);
+            }
+        }
 
         // ================= 2D UI RENDERING =================
         double mouseX = 0.0, mouseY = 0.0;

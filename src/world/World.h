@@ -8,11 +8,23 @@
 #include <thread>
 #include <condition_variable>
 #include <atomic>
+#include <glm.hpp>
 #include "Chunk.h"
 
-struct ChunkCoordHash {
+struct RaycastResult
+{
+    bool hit = false;
+    glm::ivec3 hitPos{0};
+    glm::ivec3 placePos{0};
+    glm::ivec3 normal{0};
+    BlockID blockId = BlockID::AIR;
+};
+
+struct ChunkCoordHash
+{
     template <class T1, class T2>
-    size_t operator()(const std::pair<T1, T2>& p) const {
+    size_t operator()(const std::pair<T1, T2> &p) const
+    {
         auto h1 = std::hash<T1>{}(p.first);
         auto h2 = std::hash<T2>{}(p.second);
         return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
@@ -22,7 +34,8 @@ struct ChunkCoordHash {
 using ChunkMap = std::unordered_map<std::pair<int, int>, std::unique_ptr<Chunk>, ChunkCoordHash>;
 using ChunkSet = std::unordered_set<std::pair<int, int>, ChunkCoordHash>;
 
-class World {
+class World
+{
 public:
     World(unsigned int seed);
     ~World(); // Destructor handles clean shutdown of background worker threads
@@ -34,8 +47,11 @@ public:
     BlockID GetBlock(int x, int y, int z) const;
     void SetBlock(int x, int y, int z, BlockID id);
 
-    Chunk* GetChunk(int cx, int cz) const;
-    const ChunkMap& GetLoadedChunks() const { return m_chunks; }
+    // 3D DDA raycast aligned with block centers at integer coordinates (spanning [p-0.5, p+0.5])
+    RaycastResult Raycast(const glm::vec3 &origin, const glm::vec3 &direction, float maxDistance = 6.0f) const;
+
+    Chunk *GetChunk(int cx, int cz) const;
+    const ChunkMap &GetLoadedChunks() const { return m_chunks; }
     size_t GetTotalQuads() const;
 
     unsigned int GetSeed() const { return m_seed; }
@@ -43,7 +59,7 @@ public:
 private:
     unsigned int m_seed;
     ChunkMap m_chunks;
-    
+
     // Thread-safe Generation Queue & Mutex
     std::queue<std::pair<int, int>> m_genQueue;
     std::mutex m_genMutex;
@@ -53,15 +69,15 @@ private:
     // Thread-safe Completed Chunks Queue (Passed from workers to main thread)
     std::queue<std::unique_ptr<Chunk>> m_completedQueue;
     std::mutex m_completedMutex;
-    
+
     // Mesh Upload Queue (Main thread only)
     std::queue<std::pair<int, int>> m_meshQueue;
-    
+
     // Background Worker Thread Pool
     std::vector<std::jthread> m_workers;
     std::atomic<bool> m_isRunning{true};
     std::condition_variable m_cv;
 
     void WorkerLoop();
-    void GlobalToLocal(int worldX, int worldY, int worldZ, int& outCx, int& outCz, int& outLocalX, int& outLocalZ) const;
+    void GlobalToLocal(int worldX, int worldY, int worldZ, int &outCx, int &outCz, int &outLocalX, int &outLocalZ) const;
 };
