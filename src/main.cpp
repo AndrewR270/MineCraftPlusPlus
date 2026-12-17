@@ -6,20 +6,24 @@
 #include "graphics/Shader.h"
 #include "graphics/Texture.h"
 #include "graphics/Frustum.h"
-#include "graphics/WireframeBox.h"
 #include "world/BlockRegistry.h"
 #include "world/Chunk.h"
 #include "world/World.h"
+#include "world/BlockBreaker.h"
 #include "GameState.h"
 #include "gui/UIRenderer.h"
-#include "gui/UIManager.h"
 #include <iostream>
 #include <cstdlib>
 #include <ctime>
 #include <vector>
 #include <string>
 #include <algorithm>
+#include "gui/UIManager.h"
 #include <stb_image.h>
+#include <algorithm>
+#include <stb_image.h>
+#include "graphics/WireframeBox.h"
+#include "graphics/ShatterOverlay.h"
 
 int g_screenWidth = 1280;
 int g_screenHeight = 720;
@@ -33,6 +37,7 @@ struct AppContext
 {
     Camera *camera = nullptr;
     World *world = nullptr;
+    BlockBreaker *breaker = nullptr;
     GameState state = GameState::START_MENU;
     GameMode mode = GameMode::CREATIVE;
     PlayerInventory inventory;
@@ -57,6 +62,10 @@ namespace
 void SetGameState(GLFWwindow *window, AppContext &ctx, GameState newState)
 {
     ctx.state = newState;
+    if (newState != GameState::PLAYING && ctx.breaker)
+    {
+        ctx.breaker->Reset();
+    }
     if (ctx.uiManager)
     {
         ctx.uiManager->OnGameStateChanged(newState);
@@ -153,17 +162,10 @@ void mouse_button_callback(GLFWwindow *window, int button, int action, int /*mod
     if (!hit.hit)
         return;
 
-    if (button == GLFW_MOUSE_BUTTON_LEFT)
+    if (button == GLFW_MOUSE_BUTTON_LEFT && ctx->mode == GameMode::CREATIVE)
     {
-        // Break targeted block (keep bedrock unbreakable in Survival)
-        if (ctx->mode == GameMode::CREATIVE || hit.blockId != BlockID::BEDROCK)
-        {
-            ctx->world->SetBlock(hit.hitPos.x, hit.hitPos.y, hit.hitPos.z, BlockID::AIR);
-            if (ctx->mode == GameMode::SURVIVAL && hit.blockId != BlockID::AIR)
-            {
-                ctx->inventory.AddBlock(hit.blockId, 1);
-            }
-        }
+        // Creative mode continues breaking blocks immediately on left-click
+        ctx->world->SetBlock(hit.hitPos.x, hit.hitPos.y, hit.hitPos.z, BlockID::AIR);
     }
     else if (button == GLFW_MOUSE_BUTTON_RIGHT)
     {
@@ -288,6 +290,8 @@ int main()
 
     Shader ourShader("shaders/vertex.vs", "shaders/fragment.fs");
     WireframeBox targetBox;
+    ShatterOverlay shatterOverlay;
+    BlockBreaker blockBreaker;
     UIRenderer ui("shaders/ui.vs", "shaders/ui.fs");
     UIManager uiManager(ui);
 
@@ -307,6 +311,7 @@ int main()
     AppContext appCtx;
     appCtx.camera = &camera;
     appCtx.world = &world;
+    appCtx.breaker = &blockBreaker;
     appCtx.inventory.ClearAll();
     appCtx.uiManager = &uiManager;
 
@@ -361,7 +366,7 @@ int main()
         // Only allow movement when actively PLAYING
         if (appCtx.state == GameState::PLAYING)
         {
-            float velocityMultiplier = (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_ALT) == GLFW_PRESS) ? 10.0f : 2.0f;
+            float velocityMultiplier = (glfwGetKey(window, GLFW_KEY_LEFT_CONTROL) == GLFW_PRESS) ? 10.0f : 2.0f;
             float currentDeltaTime = deltaTime * velocityMultiplier;
 
             if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_UP) == GLFW_PRESS)
@@ -374,7 +379,7 @@ int main()
                 camera.ProcessKeyboard(RIGHT, currentDeltaTime);
             if (glfwGetKey(window, GLFW_KEY_SPACE) == GLFW_PRESS)
                 camera.ProcessKeyboard(UP, currentDeltaTime);
-            if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS || glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS)
+            if (glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS)
                 camera.ProcessKeyboard(DOWN, currentDeltaTime);
         }
 
@@ -457,8 +462,42 @@ int main()
             RaycastResult target = world.Raycast(camera.Position, camera.Front, kBlockReachDistance);
             if (target.hit)
             {
+                bool holdingLeft = (glfwGetMouseButton(window, GLFW_MOUSE_BUTTON_LEFT) == GLFW_PRESS);
+                if (appCtx.mode == GameMode::SURVIVAL)
+                {
+                    // Flat 1.5x mining speed boost when holding any non-empty item/block in hand
+                    float speedMult = appCtx.inventory.GetActiveStack().IsEmpty() ? 1.0f : 1.5f;
+                    bool brokeBlock = blockBreaker.Update(holdingLeft, target.hitPos, target.blockId, deltaTime, speedMult);
+                    if (brokeBlock)
+                    {
+                        world.SetBlock(target.hitPos.x, target.hitPos.y, target.hitPos.z, BlockID::AIR);
+                        if (target.blockId != BlockID::AIR)
+                        {
+                            appCtx.inventory.AddBlock(target.blockId, 1);
+                        }
+                    }
+                    if (blockBreaker.IsBreaking())
+                    {
+                        shatterOverlay.Draw(blockBreaker.GetTargetPos(),
+                                            blockBreaker.GetCrackStage(),
+                                            view, projection, terrainAtlas);
+                    }
+                }
+                else
+                {
+                    blockBreaker.Reset();
+                }
+
                 targetBox.Draw(target.hitPos, view, projection);
             }
+            else
+            {
+                blockBreaker.Reset();
+            }
+        }
+        else
+        {
+            blockBreaker.Reset();
         }
 
         // ================= 2D UI RENDERING =================

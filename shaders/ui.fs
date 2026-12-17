@@ -10,9 +10,7 @@ uniform bool uUseTexture;
 void main() {
     if (uUseTexture) {
         vec4 texColor = texture(uiTexture, TexCoord);
-        if (texColor.a < 0.1) {
-            discard;
-        }
+        if (texColor.a < 0.1) { discard; }
         FragColor = texColor * uColor;
     } else {
         FragColor = uColor;
