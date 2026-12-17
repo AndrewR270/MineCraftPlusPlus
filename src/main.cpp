@@ -24,6 +24,7 @@
 #include <stb_image.h>
 #include "graphics/WireframeBox.h"
 #include "graphics/ShatterOverlay.h"
+#include "graphics/ParticleSystem.h"
 
 int g_screenWidth = 1280;
 int g_screenHeight = 720;
@@ -38,6 +39,7 @@ struct AppContext
     Camera *camera = nullptr;
     World *world = nullptr;
     BlockBreaker *breaker = nullptr;
+    ParticleSystem *particles = nullptr;
     GameState state = GameState::START_MENU;
     GameMode mode = GameMode::CREATIVE;
     PlayerInventory inventory;
@@ -165,6 +167,10 @@ void mouse_button_callback(GLFWwindow *window, int button, int action, int /*mod
     if (button == GLFW_MOUSE_BUTTON_LEFT && ctx->mode == GameMode::CREATIVE)
     {
         // Creative mode continues breaking blocks immediately on left-click
+        if (ctx->particles)
+        {
+            ctx->particles->SpawnBlockBreak(hit.hitPos, hit.blockId);
+        }
         ctx->world->SetBlock(hit.hitPos.x, hit.hitPos.y, hit.hitPos.z, BlockID::AIR);
     }
     else if (button == GLFW_MOUSE_BUTTON_RIGHT)
@@ -292,6 +298,7 @@ int main()
     WireframeBox targetBox;
     ShatterOverlay shatterOverlay;
     BlockBreaker blockBreaker;
+    ParticleSystem particleSystem;
     UIRenderer ui("shaders/ui.vs", "shaders/ui.fs");
     UIManager uiManager(ui);
 
@@ -312,6 +319,7 @@ int main()
     appCtx.camera = &camera;
     appCtx.world = &world;
     appCtx.breaker = &blockBreaker;
+    appCtx.particles = &particleSystem;
     appCtx.inventory.ClearAll();
     appCtx.uiManager = &uiManager;
 
@@ -470,6 +478,7 @@ int main()
                     bool brokeBlock = blockBreaker.Update(holdingLeft, target.hitPos, target.blockId, deltaTime, speedMult);
                     if (brokeBlock)
                     {
+                        particleSystem.SpawnBlockBreak(target.hitPos, target.blockId);
                         world.SetBlock(target.hitPos.x, target.hitPos.y, target.hitPos.z, BlockID::AIR);
                         if (target.blockId != BlockID::AIR)
                         {
@@ -499,6 +508,10 @@ int main()
         {
             blockBreaker.Reset();
         }
+
+        // Update and draw block-breaking crumb particles
+        particleSystem.Update(deltaTime);
+        particleSystem.Draw(view, projection, terrainAtlas);
 
         // ================= 2D UI RENDERING =================
         double mouseX = 0.0, mouseY = 0.0;
