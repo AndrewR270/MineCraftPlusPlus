@@ -9,7 +9,7 @@
 // ============================================================================
 // WORLD, BIOME & CAVE GENERATION TUNING PARAMETERS
 // ============================================================================
-static float WORLD_TERRAIN_FREQ = 0.05f;      // Controls width of base hills
+static float WORLD_TERRAIN_FREQ = 0.05f;       // Controls width of base hills
 static float BIOME_CLIMATE_FREQ = 0.0045f;     // Low frequency for large, contiguous biomes & oceans
 static float CAVE_FREQ_XZ = 0.015f;            // Controls horizontal scale of caves
 static float CAVE_FREQ_Y = 0.025f;             // Controls vertical scale of caves
@@ -19,13 +19,14 @@ static int TREE_SPAWN_ATTEMPTS = 10;
 // ============================================================================
 // BIOME SPAWN WEIGHTS (Higher weight = larger/more frequent biome regions)
 // ============================================================================
-struct BiomeWeights {
-    float plains       = 2.0f; // Open grassy meadows with sparse trees
-    float forest       = 1.5f; // Rolling forested hills with dense oak trees
-    float desert       = 2.5f; // Warm, dry sand dunes
-    float mountains    = 5.0f; // Extreme Hills: dramatic craggy stone peaks
-    float snowyForest  = 2.5f; // Cold taiga/spruce regions
-    float ocean        = 1.0f; // Deep seas and bays
+struct BiomeWeights
+{
+    float plains = 2.0f;      // Open grassy meadows with sparse trees
+    float forest = 1.5f;      // Rolling forested hills with dense oak trees
+    float desert = 2.5f;      // Warm, dry sand dunes
+    float mountains = 5.0f;   // Extreme Hills: dramatic craggy stone peaks
+    float snowyForest = 2.5f; // Cold taiga/spruce regions
+    float ocean = 1.0f;       // Deep seas and bays
 };
 static const BiomeWeights BIOME_WEIGHTS;
 // ============================================================================
@@ -64,38 +65,44 @@ static Biome DetermineBiome(float temp, float humidity, float continentalness)
     float totalWeight = BIOME_WEIGHTS.plains + BIOME_WEIGHTS.forest +
                         BIOME_WEIGHTS.desert + BIOME_WEIGHTS.mountains +
                         BIOME_WEIGHTS.snowyForest + BIOME_WEIGHTS.ocean;
-    if (totalWeight <= 0.0f) return Biome::PLAINS;
+    if (totalWeight <= 0.0f)
+        return Biome::PLAINS;
 
     // 1. Ocean check: higher ocean weight raises the sea-level continentalness threshold
     float oceanRatio = BIOME_WEIGHTS.ocean / totalWeight;
     float oceanThreshold = -0.65f + (oceanRatio * 1.4f);
-    if (continentalness < oceanThreshold) {
+    if (continentalness < oceanThreshold)
+    {
         return Biome::OCEAN;
     }
 
     // 2. Score each land biome by combining its climate affinity with its spawn weight
-    float plainsScore   = BIOME_WEIGHTS.plains      * std::max(0.0f, (1.0f - std::abs(temp) * 0.5f) * (0.6f - humidity * 0.6f));
-    float forestScore   = BIOME_WEIGHTS.forest      * std::max(0.0f, (1.0f - std::abs(temp) * 0.4f) * (0.55f + humidity * 0.65f));
-    float desertScore   = BIOME_WEIGHTS.desert      * std::max(0.0f, (temp + 0.15f) - humidity * 0.6f);
-    float snowyScore    = BIOME_WEIGHTS.snowyForest * std::max(0.0f, (-temp + 0.10f));
-    float mountainScore = BIOME_WEIGHTS.mountains   * std::max(0.0f, (continentalness - 0.10f) * 1.9f);
+    float plainsScore = BIOME_WEIGHTS.plains * std::max(0.0f, (1.0f - std::abs(temp) * 0.5f) * (0.6f - humidity * 0.6f));
+    float forestScore = BIOME_WEIGHTS.forest * std::max(0.0f, (1.0f - std::abs(temp) * 0.4f) * (0.55f + humidity * 0.65f));
+    float desertScore = BIOME_WEIGHTS.desert * std::max(0.0f, (temp + 0.15f) - humidity * 0.6f);
+    float snowyScore = BIOME_WEIGHTS.snowyForest * std::max(0.0f, (-temp + 0.10f));
+    float mountainScore = BIOME_WEIGHTS.mountains * std::max(0.0f, (continentalness - 0.10f) * 1.9f);
 
     Biome bestBiome = Biome::PLAINS;
     float bestScore = plainsScore;
 
-    if (forestScore > bestScore) {
+    if (forestScore > bestScore)
+    {
         bestScore = forestScore;
         bestBiome = Biome::FOREST;
     }
-    if (desertScore > bestScore) {
+    if (desertScore > bestScore)
+    {
         bestScore = desertScore;
         bestBiome = Biome::DESERT;
     }
-    if (snowyScore > bestScore) {
+    if (snowyScore > bestScore)
+    {
         bestScore = snowyScore;
         bestBiome = Biome::SNOWY_FOREST;
     }
-    if (mountainScore > bestScore) {
+    if (mountainScore > bestScore)
+    {
         bestScore = mountainScore;
         bestBiome = Biome::MOUNTAINS;
     }
@@ -132,12 +139,13 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
     humidityNoise.SetSeed(static_cast<int>(seed + 307));
 
     FastNoiseLite continentalNoise;
-   continentalNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
-   continentalNoise.SetFrequency(0.0014f);
-   continentalNoise.SetSeed(static_cast<int>(seed + 409));
+    continentalNoise.SetNoiseType(FastNoiseLite::NoiseType_Perlin);
+    continentalNoise.SetFrequency(0.0014f);
+    continentalNoise.SetSeed(static_cast<int>(seed + 409));
 
     // Smooth Hermite interpolation helper for continuous foothill-to-mountain transitions
-    auto smoothstep = [](float edge0, float edge1, float x) -> float {
+    auto smoothstep = [](float edge0, float edge1, float x) -> float
+    {
         float t = std::clamp((x - edge0) / (edge1 - edge0), 0.0f, 1.0f);
         return t * t * (3.0f - 2.0f * t);
     };
@@ -174,15 +182,20 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
 
             // 1. Continuous Continental Elevation (Creates true contiguous Oceans, Coasts, and Inland Basins)
             float continentalHeight;
-            if (cont < -0.15f) {
+            if (cont < -0.15f)
+            {
                 // Deep ocean basin & continental shelf (Y = 42 to 62)
                 float oceanT = smoothstep(-0.75f, -0.15f, cont);
                 continentalHeight = 42.0f + oceanT * 20.0f;
-            } else if (cont < 0.25f) {
+            }
+            else if (cont < 0.25f)
+            {
                 // Coastal lowlands & rolling plains/forests (Y = 62 to 72)
                 float landT = smoothstep(-0.15f, 0.25f, cont);
                 continentalHeight = 62.0f + landT * 10.0f;
-            } else {
+            }
+            else
+            {
                 // Gradual mountain range uplift (Y = 72 to 108) - NO hard biome-border cliffs!
                 float mtnT = smoothstep(0.25f, 0.75f, cont);
                 float ridgePeak = std::pow(ridge, 1.8f) * 26.0f + (baseNoise + 0.4f) * 14.0f;
@@ -191,9 +204,12 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
 
             // 2. Smooth biome-specific surface undulation
             float hillAmp = 3.5f;
-            if (b == Biome::PLAINS) hillAmp = 2.0f;
-            else if (b == Biome::FOREST) hillAmp = 5.5f;
-            else if (b == Biome::OCEAN) hillAmp = 2.5f;
+            if (b == Biome::PLAINS)
+                hillAmp = 2.0f;
+            else if (b == Biome::FOREST)
+                hillAmp = 5.5f;
+            else if (b == Biome::OCEAN)
+                hillAmp = 2.5f;
 
             float height = continentalHeight + baseNoise * hillAmp + fineNoise * 1.2f;
 
@@ -321,13 +337,18 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
                     else if (biome == Biome::MOUNTAINS)
                     {
                         // Terralith / Extreme Hills style: Grassy lower slopes, rocky mid-cliffs, snow-capped peaks
-                        if (y > 92 && slope <= 3) {
+                        if (y > 92 && slope <= 3)
+                        {
                             topBlock = BlockID::SNOW;
                             subBlock = BlockID::STONE;
-                        } else if (y > 82 || slope > 3) {
+                        }
+                        else if (y > 82 || slope > 3)
+                        {
                             topBlock = BlockID::STONE;
                             subBlock = BlockID::STONE;
-                        } else {
+                        }
+                        else
+                        {
                             topBlock = BlockID::GRASS;
                             subBlock = BlockID::DIRT;
                         }
@@ -408,7 +429,8 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
         int surfaceY = heightMap[lx + 1][lz + 1];
         Biome biome = biomeMap[lx + 1][lz + 1];
 
-        if (surfaceY <= SEA_LEVEL + 1 || surfaceY >= CHUNK_HEIGHT - 12) continue;
+        if (surfaceY <= SEA_LEVEL + 1 || surfaceY >= CHUNK_HEIGHT - 12)
+            continue;
         BlockID ground = blocks[lx][surfaceY][lz];
 
         // Desert Cacti
@@ -445,7 +467,8 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
                     {
                         for (int dz = -radius; dz <= radius; dz++)
                         {
-                            if (std::abs(dx) == radius && std::abs(dz) == radius && radius > 0) continue;
+                            if (std::abs(dx) == radius && std::abs(dz) == radius && radius > 0)
+                                continue;
                             int bx = lx + dx;
                             int bz = lz + dz;
                             if (bx >= 0 && bx < CHUNK_WIDTH && bz >= 0 && bz < CHUNK_DEPTH)
@@ -469,8 +492,10 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
         {
             // Forest biomes are densely wooded; Plains have rare lone oak trees; Mountains have scattered ledge trees
             int spawnChance = 14; // Plains: sparse meadows
-            if (biome == Biome::FOREST) spawnChance = 2; // Forest: dense woodland
-            else if (biome == Biome::MOUNTAINS) spawnChance = 7; // Mountains: scattered trees
+            if (biome == Biome::FOREST)
+                spawnChance = 2; // Forest: dense woodland
+            else if (biome == Biome::MOUNTAINS)
+                spawnChance = 7; // Mountains: scattered trees
 
             if (featureRng.NextInt(spawnChance) == 0)
             {
@@ -482,7 +507,8 @@ Chunk::Chunk(int chunkX, int chunkZ, unsigned int seed)
                     {
                         for (int dz = -radius; dz <= radius; dz++)
                         {
-                            if (std::abs(dx) == radius && std::abs(dz) == radius && featureRng.NextInt(2) == 0) continue;
+                            if (std::abs(dx) == radius && std::abs(dz) == radius && featureRng.NextInt(2) == 0)
+                                continue;
                             int bx = lx + dx;
                             int bz = lz + dz;
                             if (bx >= 0 && bx < CHUNK_WIDTH && bz >= 0 && bz < CHUNK_DEPTH)
@@ -562,30 +588,35 @@ void Chunk::DrawTransparent() const
     }
 }
 
-void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts, std::vector<float>& transparentVerts) const
+void Chunk::GenerateMeshData(const World &world, std::vector<float> &opaqueVerts, std::vector<float> &transparentVerts) const
 {
     opaqueVerts.reserve(CHUNK_WIDTH * CHUNK_HEIGHT * CHUNK_DEPTH * 6 * 6 * 7 / 6);
     transparentVerts.reserve(CHUNK_WIDTH * CHUNK_HEIGHT * 6 * 6 * 7 / 4);
 
-    const auto& registry = BlockRegistry::GetInstance();
+    const auto &registry = BlockRegistry::GetInstance();
 
-    auto isCutout = [](BlockID id) -> bool {
-        return id == BlockID::OAK_LEAVES || id == BlockID::SPRUCE_LEAVES || id == BlockID::CACTUS;
+    auto isCutout = [](BlockID id) -> bool
+    {
+        return id == BlockID::OAK_LEAVES || id == BlockID::SPRUCE_LEAVES || id == BlockID::CACTUS ||
+               id == BlockID::SMOOTH_STONE_SLAB || id == BlockID::OAK_STAIRS || id == BlockID::COBBLESTONE_STAIRS;
     };
 
-    auto isLeaf = [](BlockID id) -> bool {
+    auto isLeaf = [](BlockID id) -> bool
+    {
         return id == BlockID::OAK_LEAVES || id == BlockID::SPRUCE_LEAVES;
     };
 
     // Transparency & Cutout-aware face culling:
-    auto shouldRenderFace = [&](BlockID currentId, const BlockData& currentData, BlockID neighborId) -> bool
+    auto shouldRenderFace = [&](BlockID currentId, const BlockData &currentData, BlockID neighborId) -> bool
     {
-        if (neighborId == BlockID::AIR) return true;
+        if (neighborId == BlockID::AIR)
+            return true;
 
         // Cull interior faces between touching leaf blocks to save ~70% of tree quads
-        if (isLeaf(currentId) && isLeaf(neighborId)) return false;
+        if (isLeaf(currentId) && isLeaf(neighborId))
+            return false;
 
-        const BlockData& neighborData = registry.GetBlock(neighborId);
+        const BlockData &neighborData = registry.GetBlock(neighborId);
 
         if (!currentData.isTransparent)
         {
@@ -593,9 +624,11 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
         }
         else
         {
-            if (neighborId == currentId) return false;
-            if ((currentId == BlockID::WATER && neighborId == BlockID::ICE) || 
-                (currentId == BlockID::ICE && neighborId == BlockID::WATER)) return false;
+            if (neighborId == currentId)
+                return false;
+            if ((currentId == BlockID::WATER && neighborId == BlockID::ICE) ||
+                (currentId == BlockID::ICE && neighborId == BlockID::WATER))
+                return false;
 
             return neighborData.isTransparent || isCutout(neighborId);
         }
@@ -614,6 +647,92 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
         return world.GetBlock(worldX, ly, worldZ);
     };
 
+    // Emits an axis-aligned sub-box in local chunk coordinates using Chunk's exact
+    // 7-float vertex layout: (x, y, z, shading, u, v, grassTint).
+    auto addSubBox = [](std::vector<float> &verts,
+                        float cx, float cy, float cz,
+                        float minX, float minY, float minZ,
+                        float maxX, float maxY, float maxZ,
+                        const UVCoord &t, const UVCoord &b, const UVCoord &s,
+                        float tintFlag)
+    {
+        auto lerpU = [](const UVCoord &uv, float f)
+        { return uv.uMin + (uv.uMax - uv.uMin) * f; };
+        auto lerpV = [](const UVCoord &uv, float f)
+        { return uv.vMin + (uv.vMax - uv.vMin) * f; };
+
+        auto pushVert = [&](float vx, float vy, float vz, float shade, float u, float v)
+        {
+            verts.push_back(vx);
+            verts.push_back(vy);
+            verts.push_back(vz);
+            verts.push_back(shade);
+            verts.push_back(u);
+            verts.push_back(v);
+            verts.push_back(tintFlag);
+        };
+
+        auto pushFace = [&](float ax, float ay, float az, float au, float av,
+                            float bx, float by, float bz, float bu, float bv,
+                            float cx_, float cy_, float cz_, float cu, float cv,
+                            float dx, float dy, float dz, float du, float dv,
+                            float shade)
+        {
+            pushVert(ax, ay, az, shade, au, av);
+            pushVert(bx, by, bz, shade, bu, bv);
+            pushVert(cx_, cy_, cz_, shade, cu, cv);
+            pushVert(ax, ay, az, shade, au, av);
+            pushVert(cx_, cy_, cz_, shade, cu, cv);
+            pushVert(dx, dy, dz, shade, du, dv);
+        };
+
+        const float x0 = cx + minX, x1 = cx + maxX;
+        const float y0 = cy + minY, y1 = cy + maxY;
+        const float z0 = cz + minZ, z1 = cz + maxZ;
+
+        // 1. Right Face (+X)
+        pushFace(x1, y1, z1, lerpU(s, maxZ + 0.5f), lerpV(s, maxY + 0.5f),
+                 x1, y0, z1, lerpU(s, maxZ + 0.5f), lerpV(s, minY + 0.5f),
+                 x1, y0, z0, lerpU(s, minZ + 0.5f), lerpV(s, minY + 0.5f),
+                 x1, y1, z0, lerpU(s, minZ + 0.5f), lerpV(s, maxY + 0.5f),
+                 0.6f);
+
+        // 2. Left Face (-X)
+        pushFace(x0, y1, z0, lerpU(s, maxZ + 0.5f), lerpV(s, maxY + 0.5f),
+                 x0, y0, z0, lerpU(s, maxZ + 0.5f), lerpV(s, minY + 0.5f),
+                 x0, y0, z1, lerpU(s, minZ + 0.5f), lerpV(s, minY + 0.5f),
+                 x0, y1, z1, lerpU(s, minZ + 0.5f), lerpV(s, maxY + 0.5f),
+                 0.6f);
+
+        // 3. Top Face (+Y)
+        pushFace(x1, y1, z1, lerpU(t, maxX + 0.5f), lerpV(t, maxZ + 0.5f),
+                 x1, y1, z0, lerpU(t, maxX + 0.5f), lerpV(t, minZ + 0.5f),
+                 x0, y1, z0, lerpU(t, minX + 0.5f), lerpV(t, minZ + 0.5f),
+                 x0, y1, z1, lerpU(t, minX + 0.5f), lerpV(t, maxZ + 0.5f),
+                 1.0f);
+
+        // 4. Bottom Face (-Y)
+        pushFace(x0, y0, z0, lerpU(b, minX + 0.5f), lerpV(b, minZ + 0.5f),
+                 x1, y0, z0, lerpU(b, maxX + 0.5f), lerpV(b, minZ + 0.5f),
+                 x1, y0, z1, lerpU(b, maxX + 0.5f), lerpV(b, maxZ + 0.5f),
+                 x0, y0, z1, lerpU(b, minX + 0.5f), lerpV(b, maxZ + 0.5f),
+                 0.4f);
+
+        // 5. Front Face (+Z)
+        pushFace(x0, y1, z1, lerpU(s, minX + 0.5f), lerpV(s, maxY + 0.5f),
+                 x0, y0, z1, lerpU(s, minX + 0.5f), lerpV(s, minY + 0.5f),
+                 x1, y0, z1, lerpU(s, maxX + 0.5f), lerpV(s, minY + 0.5f),
+                 x1, y1, z1, lerpU(s, maxX + 0.5f), lerpV(s, maxY + 0.5f),
+                 0.8f);
+
+        // 6. Back Face (-Z)
+        pushFace(x1, y1, z0, lerpU(s, maxX + 0.5f), lerpV(s, maxY + 0.5f),
+                 x1, y0, z0, lerpU(s, maxX + 0.5f), lerpV(s, minY + 0.5f),
+                 x0, y0, z0, lerpU(s, minX + 0.5f), lerpV(s, minY + 0.5f),
+                 x0, y1, z0, lerpU(s, minX + 0.5f), lerpV(s, maxY + 0.5f),
+                 0.8f);
+    };
+
     for (int x = 0; x < CHUNK_WIDTH; x++)
     {
         for (int y = 0; y < CHUNK_HEIGHT; y++)
@@ -625,16 +744,37 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
                     continue;
 
                 const BlockData &data = registry.GetBlock(currentId);
-                std::vector<float>& vertices = data.isTransparent ? transparentVerts : opaqueVerts;
+                std::vector<float> &vertices = data.isTransparent ? transparentVerts : opaqueVerts;
+
+                UVCoord t = data.top;
+                UVCoord b = data.bottom;
+                UVCoord s = data.side;
+
+                if (currentId == BlockID::SMOOTH_STONE_SLAB)
+                {
+                    // Bottom half-slab spanning y in [-0.5, 0.0]
+                    addSubBox(vertices, static_cast<float>(x), static_cast<float>(y), static_cast<float>(z),
+                              -0.5f, -0.5f, -0.5f, 0.5f, 0.0f, 0.5f,
+                              t, b, s, 0.0f);
+                    continue;
+                }
+                else if (currentId == BlockID::OAK_STAIRS || currentId == BlockID::COBBLESTONE_STAIRS)
+                {
+                    // Bottom half-slab base
+                    addSubBox(vertices, static_cast<float>(x), static_cast<float>(y), static_cast<float>(z),
+                              -0.5f, -0.5f, -0.5f, 0.5f, 0.0f, 0.5f,
+                              t, b, s, 0.0f);
+                    // Upper half-height back step
+                    addSubBox(vertices, static_cast<float>(x), static_cast<float>(y), static_cast<float>(z),
+                              -0.5f, 0.0f, -0.5f, 0.5f, 0.5f, 0.0f,
+                              t, b, s, 0.0f);
+                    continue;
+                }
 
                 // Apply biome tinting to Grass tops AND all leaf faces
                 bool isLeaf = (currentId == BlockID::OAK_LEAVES || currentId == BlockID::SPRUCE_LEAVES);
                 float topTintFlag = (currentId == BlockID::GRASS || isLeaf) ? 1.0f : 0.0f;
                 float sideTintFlag = isLeaf ? 1.0f : 0.0f; // Leaves get tinted on all 6 faces; grass sides stay natural
-
-                UVCoord t = data.top;
-                UVCoord b = data.bottom;
-                UVCoord s = data.side;
 
                 float topY = (currentId == BlockID::WATER) ? (y + 0.375f) : (y + 0.5f);
                 float sideExtent = (currentId == BlockID::CACTUS) ? 0.4375f : 0.5f;
@@ -643,12 +783,12 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
                 if (shouldRenderFace(currentId, data, getNeighborBlock(x + 1, y, z)))
                 {
                     float faceVerts[] = {
-                        x + sideExtent, topY,     z + 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag,
+                        x + sideExtent, topY, z + 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag,
                         x + sideExtent, y - 0.5f, z + 0.5f, 0.6f, s.uMax, s.vMin, sideTintFlag,
                         x + sideExtent, y - 0.5f, z - 0.5f, 0.6f, s.uMin, s.vMin, sideTintFlag,
                         x + sideExtent, y - 0.5f, z - 0.5f, 0.6f, s.uMin, s.vMin, sideTintFlag,
-                        x + sideExtent, topY,     z - 0.5f, 0.6f, s.uMin, s.vMax, sideTintFlag,
-                        x + sideExtent, topY,     z + 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag};
+                        x + sideExtent, topY, z - 0.5f, 0.6f, s.uMin, s.vMax, sideTintFlag,
+                        x + sideExtent, topY, z + 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag};
                     vertices.insert(vertices.end(), std::begin(faceVerts), std::end(faceVerts));
                 }
 
@@ -656,12 +796,12 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
                 if (shouldRenderFace(currentId, data, getNeighborBlock(x - 1, y, z)))
                 {
                     float faceVerts[] = {
-                        x - sideExtent, topY,     z - 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag,
+                        x - sideExtent, topY, z - 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag,
                         x - sideExtent, y - 0.5f, z - 0.5f, 0.6f, s.uMax, s.vMin, sideTintFlag,
                         x - sideExtent, y - 0.5f, z + 0.5f, 0.6f, s.uMin, s.vMin, sideTintFlag,
                         x - sideExtent, y - 0.5f, z + 0.5f, 0.6f, s.uMin, s.vMin, sideTintFlag,
-                        x - sideExtent, topY,     z + 0.5f, 0.6f, s.uMin, s.vMax, sideTintFlag,
-                        x - sideExtent, topY,     z - 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag};
+                        x - sideExtent, topY, z + 0.5f, 0.6f, s.uMin, s.vMax, sideTintFlag,
+                        x - sideExtent, topY, z - 0.5f, 0.6f, s.uMax, s.vMax, sideTintFlag};
                     vertices.insert(vertices.end(), std::begin(faceVerts), std::end(faceVerts));
                 }
 
@@ -695,12 +835,12 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
                 if (shouldRenderFace(currentId, data, getNeighborBlock(x, y, z + 1)))
                 {
                     float faceVerts[] = {
-                        x - 0.5f, topY,     z + sideExtent, 0.8f, s.uMin, s.vMax, sideTintFlag,
+                        x - 0.5f, topY, z + sideExtent, 0.8f, s.uMin, s.vMax, sideTintFlag,
                         x - 0.5f, y - 0.5f, z + sideExtent, 0.8f, s.uMin, s.vMin, sideTintFlag,
                         x + 0.5f, y - 0.5f, z + sideExtent, 0.8f, s.uMax, s.vMin, sideTintFlag,
                         x + 0.5f, y - 0.5f, z + sideExtent, 0.8f, s.uMax, s.vMin, sideTintFlag,
-                        x + 0.5f, topY,     z + sideExtent, 0.8f, s.uMax, s.vMax, sideTintFlag,
-                        x - 0.5f, topY,     z + sideExtent, 0.8f, s.uMin, s.vMax, sideTintFlag};
+                        x + 0.5f, topY, z + sideExtent, 0.8f, s.uMax, s.vMax, sideTintFlag,
+                        x - 0.5f, topY, z + sideExtent, 0.8f, s.uMin, s.vMax, sideTintFlag};
                     vertices.insert(vertices.end(), std::begin(faceVerts), std::end(faceVerts));
                 }
 
@@ -708,12 +848,12 @@ void Chunk::GenerateMeshData(const World &world, std::vector<float>& opaqueVerts
                 if (shouldRenderFace(currentId, data, getNeighborBlock(x, y, z - 1)))
                 {
                     float faceVerts[] = {
-                        x + 0.5f, topY,     z - sideExtent, 0.8f, s.uMax, s.vMax, sideTintFlag,
+                        x + 0.5f, topY, z - sideExtent, 0.8f, s.uMax, s.vMax, sideTintFlag,
                         x + 0.5f, y - 0.5f, z - sideExtent, 0.8f, s.uMax, s.vMin, sideTintFlag,
                         x - 0.5f, y - 0.5f, z - sideExtent, 0.8f, s.uMin, s.vMin, sideTintFlag,
                         x - 0.5f, y - 0.5f, z - sideExtent, 0.8f, s.uMin, s.vMin, sideTintFlag,
-                        x - 0.5f, topY,     z - sideExtent, 0.8f, s.uMin, s.vMax, sideTintFlag,
-                        x + 0.5f, topY,     z - sideExtent, 0.8f, s.uMax, s.vMax, sideTintFlag};
+                        x - 0.5f, topY, z - sideExtent, 0.8f, s.uMin, s.vMax, sideTintFlag,
+                        x + 0.5f, topY, z - sideExtent, 0.8f, s.uMax, s.vMax, sideTintFlag};
                     vertices.insert(vertices.end(), std::begin(faceVerts), std::end(faceVerts));
                 }
             }
